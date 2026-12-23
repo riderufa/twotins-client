@@ -149,6 +149,16 @@ abstract class S {
   String get deviceKeyMismatchNotice;
   String get you;
 
+  // ---- about
+  String get aboutTitle;
+  String aboutVersion(String version);
+  String get aboutLicenseNotice;
+  String get aboutSourceCode;
+  String get aboutSourceRepository;
+  String get aboutLinkCopied;
+  String get aboutLicense;
+  String get aboutThirdParty;
+
   // ---- settings
   String get settingsTitle;
   String get readReceiptsTitle;

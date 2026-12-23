@@ -310,6 +310,31 @@ class StringsRu extends S {
   String get you => 'Вы';
 
   @override
+  String get aboutTitle =>
+      'О приложении';
+  @override
+  String aboutVersion(String version) =>
+      'Версия $version';
+  @override
+  String get aboutLicenseNotice =>
+      'Это свободная программа: её можно использовать, изучать, изменять и распространять '
+      'на условиях GNU Affero General Public License версии 3. Гарантий нет.';
+  @override
+  String get aboutSourceCode =>
+      'Исходный код этой версии';
+  @override
+  String get aboutSourceRepository =>
+      'Исходный код';
+  @override
+  String get aboutLinkCopied =>
+      'Ссылка скопирована';
+  @override
+  String get aboutLicense =>
+      'Лицензия';
+  @override
+  String get aboutThirdParty =>
+      'Лицензии сторонних компонентов';
+  @override
   String get settingsTitle => 'Настройки';
   @override
   String get readReceiptsTitle => 'Отметки о прочтении';

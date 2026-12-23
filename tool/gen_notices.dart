@@ -23,10 +23,34 @@ const podLicenses = {
   'FirebaseMessaging': 'Apache-2.0',
   'FMDB': 'MIT',
   'GoogleDataTransport': 'Apache-2.0',
-  'GoogleUtilities': 'Apache-2.0',
+  'GoogleUtilities': 'Apache-2.0 AND MIT',
   'nanopb': 'Zlib',
   'PromisesObjC': 'Apache-2.0',
   'SQLCipher': 'BSD-3-Clause',
+};
+
+/// Texts for native libraries: neither POMs nor Podfile.lock carry them.
+/// Also for libraries with third-party code or a NOTICE inside. Everything else must be
+/// Apache-2.0.
+const nativeTexts = {
+  'FMDB': ['fmdb.txt'],
+  'GoogleUtilities': ['google-utilities.txt'],
+  'nanopb': ['nanopb.txt'],
+  'SQLCipher': ['sqlcipher.txt'],
+  'net.zetetic:sqlcipher-android': ['sqlcipher.txt'],
+  'androidx.camera:camera-core': ['apache-2.0.txt', 'libyuv.txt'],
+  'androidx.datastore:datastore-preferences-external-protobuf': [
+    'protobuf.txt',
+  ],
+  'com.google.android.datatransport:transport-runtime': [
+    'apache-2.0.txt',
+    'dagger.txt',
+  ],
+  'com.google.crypto.tink:tink-android': ['apache-2.0.txt', 'protobuf.txt'],
+  'jakarta.inject:jakarta.inject-api': [
+    'apache-2.0.txt',
+    'jakarta-inject-notice.txt',
+  ],
 };
 
 /// Components whose metadata does not name a license (checked by hand).
@@ -115,9 +139,11 @@ Future<void> main() async {
   );
   File('THIRD-PARTY-LICENSES.txt').writeAsStringSync(
     licenseTexts({
-      'Rust crate': rust,
-      'Dart package': dart,
-      'Bundled:': inside,
+      'Rust': rust,
+      'Dart': dart,
+      'Bundled': inside,
+      'Android': android,
+      'iOS': pods,
     }),
   );
   stdout.writeln(
@@ -128,12 +154,14 @@ Future<void> main() async {
 
 bool isNonFree(String license) => nonFreeLicenses.any(license.contains);
 
+Iterable<String> licenseParts(String license) => license
+    .replaceAll(RegExp('[()]'), '')
+    .split(RegExp(r' OR | AND | and |/|, (?!Version)'))
+    .map((p) => p.trim());
+
 /// Every license named in the expression must be known.
 void checkLicense(Component c) {
-  final parts = c.license
-      .replaceAll(RegExp('[()]'), '')
-      .split(RegExp(r' OR | AND | and |/|, (?!Version)'));
-  for (final part in parts.map((p) => p.trim())) {
+  for (final part in licenseParts(c.license)) {
     if (!freeLicenses.contains(part) && !nonFreeLicenses.contains(part)) {
       problems.add('${c.name}: unknown license "$part"');
     }
@@ -171,6 +199,19 @@ List<Component> bundled(List<Component> android) {
   ];
 }
 
+List<String> nativeLicenseTexts(String name, String license) {
+  // The Flutter engine notices are in every Flutter app; the terms of the
+  // non-free libraries are on Google's site.
+  if (name.startsWith('io.flutter:') || isNonFree(license)) return const [];
+  final files = nativeTexts[name];
+  if (files != null) return [for (final f in files) savedText(f)];
+  if (!licenseParts(license).every((p) => p.contains('Apache'))) {
+    problems.add('$name: add its license text to nativeTexts');
+    return const [];
+  }
+  return [savedText('apache-2.0.txt')];
+}
+
 String table(String title, Iterable<Component> components) {
   final b = StringBuffer('### $title\n\n| Component | Version | License |\n')
     ..write('| --- | --- | --- |\n');
@@ -186,7 +227,7 @@ String licenseTexts(Map<String, List<Component>> groups) {
   groups.forEach((kind, components) {
     for (final c in components) {
       for (final text in c.texts) {
-        users.putIfAbsent(text, () => []).add('$kind ${c.name} ${c.version}');
+        users.putIfAbsent(text, () => []).add('$kind: ${c.name} ${c.version}');
       }
     }
   });
@@ -427,7 +468,10 @@ Future<List<Component>> androidLibraries() async {
     if (license == null) {
       problems.add('Android library $c: no license in its POM');
     } else {
-      result.add(Component('$group:$artifact', version, license));
+      final name = '$group:$artifact';
+      result.add(
+        Component(name, version, license, nativeLicenseTexts(name, license)),
+      );
     }
   }
   return sorted(result);
@@ -485,7 +529,14 @@ List<Component> iosPods() {
     if (license == null) {
       problems.add('pod $name: add its license to podLicenses');
     } else {
-      result.add(Component(name, versions[name]!, license));
+      result.add(
+        Component(
+          name,
+          versions[name]!,
+          license,
+          nativeLicenseTexts(name, license),
+        ),
+      );
     }
   }
   return sorted(result);

@@ -302,6 +302,31 @@ class StringsEn extends S {
   String get you => 'You';
 
   @override
+  String get aboutTitle =>
+      'About';
+  @override
+  String aboutVersion(String version) =>
+      'Version $version';
+  @override
+  String get aboutLicenseNotice =>
+      'This is free software: you may use, study, change and share it under the GNU Affero '
+      'General Public License, version 3. It comes with no warranty.';
+  @override
+  String get aboutSourceCode =>
+      'Source code of this version';
+  @override
+  String get aboutSourceRepository =>
+      'Source code';
+  @override
+  String get aboutLinkCopied =>
+      'Link copied';
+  @override
+  String get aboutLicense =>
+      'License';
+  @override
+  String get aboutThirdParty =>
+      'Third-party licenses';
+  @override
   String get settingsTitle => 'Settings';
   @override
   String get readReceiptsTitle => 'Read receipts';

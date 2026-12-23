@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/chat_providers.dart';
 import '../config.dart';
 import '../l10n/strings.dart';
+import 'about_screen.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -41,6 +42,13 @@ class SettingsScreen extends ConsumerWidget {
               final m = await ref.read(messengerProvider.future);
               await m?.setReadReceiptsEnabled(value);
             },
+          ),
+          ListTile(
+            title: Text(s.aboutTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+            ),
           ),
         ],
       ),

@@ -11,9 +11,8 @@ AGPL-3.0-only with an additional permission for app stores: [`LICENSE`](LICENSE)
 Third-party components: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 Building a release and publishing its source: [`BUILDING.md`](BUILDING.md).
 
-Open before a build is given to third parties: the non-free Google libraries in the Android build (see the notices);
-the native Android and iOS libraries are listed, but only the license texts of SQLCipher and OpenSSL are collected; the app does not yet show
-its license, the notices or a link to its source.
+The app shows its license, the third-party licenses and a link to the source of its version in Settings → About.
+Open before an Android build is given to third parties: the non-free Google libraries in it (see the notices).
 
 ## Run
 The project pins Flutter 3.50.3 in `.fvmrc`. Run `fvm install`
@@ -128,7 +127,7 @@ lib/
   chat/chat_providers.dart   messenger per signed-in account; chat list, conversation, paged history (MessageHistory), group invites & members
   providers.dart             infrastructure providers (overridden with fakes in tests)
   l10n/                      en / ru strings
-  ui/                        welcome, signup, device setup / replace, chats, chat, contact + safety number, add contact (QR / share), create group, group invites, group info
+  ui/                        about (license, source link), welcome, signup, device setup / replace, chats, chat, contact + safety number, add contact (QR / share), create group, group invites, group info
 ```
 
 ## Auth flow
