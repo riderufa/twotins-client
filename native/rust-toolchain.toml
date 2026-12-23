@@ -1,0 +1,7 @@
+# Pinned Rust for the crypto core. Keep in step with cargokit.yaml (Cargokit runs
+# `rustup run <toolchain>` and ignores this file); docker-check.sh builds its image
+# with this version and fails if the two files disagree.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt"]

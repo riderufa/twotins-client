@@ -1,0 +1,295 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+
+/// Error returned by the API: `{"error": {"code", "message", "details"}}`.
+/// Clients branch on [code] only (the server's stable error codes).
+class ApiException implements Exception {
+  ApiException(
+    this.status,
+    this.code, {
+    this.message = '',
+    this.details = const {},
+    this.retryAfter,
+  });
+
+  final int status;
+  final String code;
+  final String message;
+  final Map<String, dynamic> details;
+  final Duration? retryAfter;
+
+  /// This app version is no longer supported by the server: the user has to
+  /// update the app.
+  bool get isUpdateRequired => code == 'client_update_required';
+
+  /// The session cannot be continued: sign in with a passkey again.
+  bool get isSessionTerminal => const {
+        'unauthorized',
+        'refresh_invalid',
+        'refresh_reused',
+        'session_revoked',
+      }.contains(code);
+
+  @override
+  String toString() => 'ApiException($status, $code: $message)';
+}
+
+/// The request did not reach the server or no response came back.
+class NetworkException implements Exception {
+  NetworkException(this.cause);
+  final Object cause;
+  @override
+  String toString() => 'NetworkException($cause)';
+}
+
+/// Whether [error] is a transient network or server error after which a later
+/// key-claim or message-send attempt may succeed (offline, 408/429/5xx,
+/// `rate_limited`, `internal`, `recipient_queue_full`).
+bool isTransientApiError(Object error) =>
+    error is NetworkException ||
+    (error is ApiException &&
+        (error.status == 408 ||
+            error.status == 429 ||
+            error.status == 500 ||
+            error.status == 502 ||
+            error.status == 503 ||
+            error.status == 504 ||
+            const {
+              'rate_limited',
+              'internal',
+              'recipient_queue_full',
+            }.contains(error.code)));
+
+class SessionTokens {
+  const SessionTokens({
+    required this.accessToken,
+    required this.accessExpiresAt,
+    required this.refreshToken,
+    required this.refreshExpiresAt,
+    required this.userId,
+    required this.deviceId,
+  });
+
+  factory SessionTokens.fromJson(Map<String, dynamic> j) => SessionTokens(
+        accessToken: j['access_token'] as String,
+        accessExpiresAt: DateTime.parse(j['access_expires_at'] as String),
+        refreshToken: j['refresh_token'] as String,
+        refreshExpiresAt: DateTime.parse(j['refresh_expires_at'] as String),
+        userId: j['user_id'] as String,
+        deviceId: j['device_id'] as String?,
+      );
+
+  final String accessToken;
+  final DateTime accessExpiresAt;
+  final String refreshToken;
+  final DateTime refreshExpiresAt;
+  final String userId;
+
+  /// `null` until the session is bound to a device (POST /v1/devices or /replace).
+  final String? deviceId;
+
+  SessionTokens withDevice(String id) => SessionTokens(
+        accessToken: accessToken,
+        accessExpiresAt: accessExpiresAt,
+        refreshToken: refreshToken,
+        refreshExpiresAt: refreshExpiresAt,
+        userId: userId,
+        deviceId: id,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'access_token': accessToken,
+        'access_expires_at': accessExpiresAt.toUtc().toIso8601String(),
+        'refresh_token': refreshToken,
+        'refresh_expires_at': refreshExpiresAt.toUtc().toIso8601String(),
+        'user_id': userId,
+        'device_id': deviceId,
+      };
+}
+
+/// Persists rotated tokens. Must complete before the new access token is used:
+/// a refresh token is single-use and presenting an old one revokes the session.
+typedef TokenSink = Future<void> Function(SessionTokens? tokens);
+
+/// The header that carries the app version on every request (WebSocket too).
+const clientVersionHeader = 'X-Client-Version';
+
+/// Thin JSON client for the Messenger API v1.
+///
+/// Authenticated calls refresh the access token proactively (shortly before expiry)
+/// and once more on `session_expired`. Concurrent refreshes are coalesced into one.
+/// Every request carries [clientVersion]; when the server answers
+/// `client_update_required`, [onUpdateRequired] is called (and the error thrown).
+class ApiClient {
+  ApiClient({
+    required this.baseUrl,
+    required this._onTokens,
+    http.Client? httpClient,
+    DateTime Function()? clock,
+    this.timeout = const Duration(seconds: 20),
+    this.clientVersion = appVersion,
+    this.onUpdateRequired,
+  })  : _http = httpClient ?? http.Client(),
+        _now = clock ?? DateTime.now;
+
+  final String baseUrl;
+  final Duration timeout;
+  final String clientVersion;
+  final void Function()? onUpdateRequired;
+  final TokenSink _onTokens;
+  final http.Client _http;
+  final DateTime Function() _now;
+
+  SessionTokens? _tokens;
+  Future<SessionTokens>? _refreshing;
+
+  SessionTokens? get tokens => _tokens;
+
+  /// Underlying HTTP client (shared with presigned blob upload/download so
+  /// tests can mock storage alongside the API).
+  http.Client get httpClient => _http;
+
+  /// Installs tokens loaded from storage (no persistence callback).
+  void restore(SessionTokens? tokens) => _tokens = tokens;
+
+  /// Installs tokens from a new session and persists them.
+  Future<void> setSession(SessionTokens? tokens) async {
+    await _onTokens(tokens);
+    _tokens = tokens;
+  }
+
+  // ---- Unauthenticated ----
+
+  Future<Map<String, dynamic>> post(String path, [Object? body]) =>
+      _send('POST', path, body: body ?? const {}, auth: null);
+
+  // ---- Authenticated ----
+
+  Future<Map<String, dynamic>> authGet(String path) => _authed('GET', path);
+
+  Future<Map<String, dynamic>> authPost(String path, [Object? body]) =>
+      _authed('POST', path, body: body ?? const {});
+
+  Future<Map<String, dynamic>> authPut(String path, Object body) =>
+      _authed('PUT', path, body: body);
+
+  Future<Map<String, dynamic>> authDelete(String path) =>
+      _authed('DELETE', path);
+
+  Future<Map<String, dynamic>> authPatch(String path, Object body) =>
+      _authed('PATCH', path, body: body);
+
+  /// Revokes the session on the server (best effort) and forgets the tokens.
+  Future<void> logout() async {
+    final t = _tokens;
+    if (t != null) {
+      try {
+        await _send('POST', '/v1/session/logout', auth: t.accessToken);
+      } on Exception {
+        // The local sign-out happens anyway.
+      }
+    }
+    await setSession(null);
+  }
+
+  /// An access token valid for at least 30 more seconds (for the WebSocket).
+  Future<String> freshAccessToken() async => (await _fresh()).accessToken;
+
+  Future<SessionTokens> _fresh() async {
+    final t = _tokens;
+    if (t == null) throw ApiException(401, 'unauthorized');
+    if (t.accessExpiresAt.isBefore(_now().add(const Duration(seconds: 30)))) {
+      return refresh();
+    }
+    return t;
+  }
+
+  Future<Map<String, dynamic>> _authed(String method, String path,
+      {Object? body}) async {
+    var t = await _fresh();
+    try {
+      return await _send(method, path, body: body, auth: t.accessToken);
+    } on ApiException catch (e) {
+      if (e.code != 'session_expired') rethrow;
+      t = await refresh();
+      return _send(method, path, body: body, auth: t.accessToken);
+    }
+  }
+
+  /// Rotates the tokens. Terminal failures (`refresh_reused`, `session_revoked`, …)
+  /// clear the session and rethrow.
+  Future<SessionTokens> refresh() {
+    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<SessionTokens> _doRefresh() async {
+    final current = _tokens;
+    if (current == null) throw ApiException(401, 'unauthorized');
+    try {
+      final j = await _send('POST', '/v1/session/refresh',
+          body: {'refresh_token': current.refreshToken}, auth: null);
+      if (!identical(_tokens, current)) {
+        throw ApiException(401, 'unauthorized');
+      }
+      final next = SessionTokens.fromJson(j);
+      await setSession(next); // persist before first use
+      return next;
+    } on ApiException catch (e) {
+      if (e.status == 401 && identical(_tokens, current)) {
+        await setSession(null);
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _send(String method, String path,
+      {Object? body, String? auth}) async {
+    final req = http.Request(method, Uri.parse('$baseUrl$path'));
+    req.headers['Accept'] = 'application/json';
+    req.headers[clientVersionHeader] = clientVersion;
+    if (auth != null) req.headers['Authorization'] = 'Bearer $auth';
+    if (body != null) {
+      req.headers['Content-Type'] = 'application/json';
+      req.body = jsonEncode(body);
+    }
+    final http.Response res;
+    try {
+      res = await http.Response.fromStream(
+          await _http.send(req).timeout(timeout));
+    } on Exception catch (e) {
+      throw NetworkException(e);
+    }
+
+    final text = utf8.decode(res.bodyBytes);
+    Object? decoded;
+    if (text.isNotEmpty) {
+      try {
+        decoded = jsonDecode(text);
+      } on FormatException {
+        decoded = null;
+      }
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    }
+
+    final err = decoded is Map<String, dynamic> ? decoded['error'] : null;
+    final retry = int.tryParse(res.headers['retry-after'] ?? '');
+    if (err is Map<String, dynamic>) {
+      if (err['code'] == 'client_update_required') onUpdateRequired?.call();
+      throw ApiException(
+        res.statusCode,
+        err['code'] as String? ?? 'internal',
+        message: err['message'] as String? ?? '',
+        details: (err['details'] as Map?)?.cast<String, dynamic>() ?? const {},
+        retryAfter: retry == null ? null : Duration(seconds: retry),
+      );
+    }
+    throw ApiException(res.statusCode, 'internal',
+        message: 'HTTP ${res.statusCode}');
+  }
+}

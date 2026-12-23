@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- TwoTins app icon. Source for tool/gen_icons.sh (iOS and legacy Android PNGs). -->
+  <!-- Colors: moss #3E4A34, ochre #8C5A2B, cream #EFE8D8. -->
+  <!-- The overlap is the opaque color of ochre at 0.93 opacity over moss: #87592C. -->
+  <defs>
+    <clipPath id="t2">
+      <rect x="40" y="32" width="44" height="13" rx="2"/>
+      <rect x="55.5" y="32" width="13" height="52" rx="2"/>
+    </clipPath>
+  </defs>
+  <rect width="100" height="100" fill="#EFE8D8"/>
+  <!-- T1: crossbar + stem -->
+  <rect x="16" y="20" width="44" height="13" rx="2" fill="#3E4A34"/>
+  <rect x="31.5" y="20" width="13" height="52" rx="2" fill="#3E4A34"/>
+  <!-- T2, overlaps T1 -->
+  <rect x="40" y="32" width="44" height="13" rx="2" fill="#8C5A2B"/>
+  <rect x="55.5" y="32" width="13" height="52" rx="2" fill="#8C5A2B"/>
+  <!-- Overlap: T1 clipped to T2 -->
+  <g clip-path="url(#t2)" fill="#87592C">
+    <rect x="16" y="20" width="44" height="13" rx="2"/>
+    <rect x="31.5" y="20" width="13" height="52" rx="2"/>
+  </g>
+</svg>

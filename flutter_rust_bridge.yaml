@@ -1,0 +1,8 @@
+# flutter_rust_bridge_codegen generate (run in the repository root): Rust API in native/src/api,
+# Dart bindings in lib/crypto/native (checked in; scripts/docker-check.sh verifies
+# they are up to date).
+rust_input: crate::api
+rust_root: native/
+dart_output: lib/crypto/native
+dart_entrypoint_class_name: SignalNative
+web: false

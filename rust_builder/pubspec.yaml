@@ -1,0 +1,20 @@
+name: messenger_signal_native
+description: "Builds the crypto core (native/, libsignal via flutter_rust_bridge) into the app with Cargokit."
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        ffiPlugin: true
+      ios:
+        ffiPlugin: true

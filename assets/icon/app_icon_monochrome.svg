@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Android 13+ themed icon layer: both letters in one color (the system tints it). -->
+  <!-- Same geometry as app_icon_foreground.svg. Mirrors res/drawable/ic_launcher_monochrome.xml. -->
+  <g transform="translate(17 17) scale(0.74)" fill="#000000">
+    <rect x="16" y="20" width="44" height="13" rx="2"/>
+    <rect x="31.5" y="20" width="13" height="52" rx="2"/>
+    <rect x="40" y="32" width="44" height="13" rx="2"/>
+    <rect x="55.5" y="32" width="13" height="52" rx="2"/>
+  </g>
+</svg>

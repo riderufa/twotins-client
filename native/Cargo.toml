@@ -1,0 +1,40 @@
+[package]
+name = "messenger_signal"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+async-trait = "0.1"
+chacha20poly1305 = "=0.10.1"
+flutter_rust_bridge = "=2.13.0"
+futures = "0.3"
+img-parts = "=0.4.0"
+libsignal-protocol = { git = "https://github.com/signalapp/libsignal.git", tag = "v0.109.3" }
+rand = "0.9"
+sha2 = "=0.11.3"
+subtle = "=2.6.1"
+uuid = "1"
+zeroize = "=1.9.2"
+
+# `flutter build apk --debug` builds this crate with the dev profile (Cargokit):
+# optimize the dependencies (unoptimized Kyber/libsignal is slow on a phone) and
+# leave out debug info to keep the debug APK small.
+[profile.dev]
+debug = false
+strip = "debuginfo"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

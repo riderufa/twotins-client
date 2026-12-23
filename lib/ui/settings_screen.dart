@@ -1,0 +1,49 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../chat/chat_providers.dart';
+import '../config.dart';
+import '../l10n/strings.dart';
+import 'widgets.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = S.of(context);
+    final readReceipts = ref.watch(readReceiptsProvider).value ?? true;
+    final notificationsEnabled =
+        ref.watch(notificationsEnabledProvider).value ?? true;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.settingsTitle)),
+      body: ListView(
+        children: [
+          if (devPasskeyEnabled)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: DevPasskeyBanner(),
+            ),
+          if (!notificationsEnabled)
+            ListTile(
+              leading: Icon(
+                Icons.notifications_off_outlined,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(s.notificationsDisabledTitle),
+              subtitle: Text(s.notificationsDisabledExplainer),
+            ),
+          SwitchListTile(
+            title: Text(s.readReceiptsTitle),
+            subtitle: Text(s.readReceiptsExplainer),
+            value: readReceipts,
+            onChanged: (value) async {
+              final m = await ref.read(messengerProvider.future);
+              await m?.setReadReceiptsEnabled(value);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

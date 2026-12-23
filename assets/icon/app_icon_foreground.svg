@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- Android adaptive icon foreground: the letters of app_icon.svg on a transparent 108x108 dp layer. -->
+  <!-- Scaled by 0.74 about the center (50,50 -> 54,54), so every point stays within 33 dp of the center -->
+  <!-- (the 66 dp safe zone). Mirrors android/app/src/main/res/drawable/ic_launcher_foreground.xml. -->
+  <defs>
+    <clipPath id="t2">
+      <rect x="40" y="32" width="44" height="13" rx="2"/>
+      <rect x="55.5" y="32" width="13" height="52" rx="2"/>
+    </clipPath>
+  </defs>
+  <g transform="translate(17 17) scale(0.74)">
+    <rect x="16" y="20" width="44" height="13" rx="2" fill="#3E4A34"/>
+    <rect x="31.5" y="20" width="13" height="52" rx="2" fill="#3E4A34"/>
+    <rect x="40" y="32" width="44" height="13" rx="2" fill="#8C5A2B"/>
+    <rect x="55.5" y="32" width="13" height="52" rx="2" fill="#8C5A2B"/>
+    <g clip-path="url(#t2)" fill="#87592C">
+      <rect x="16" y="20" width="44" height="13" rx="2"/>
+      <rect x="31.5" y="20" width="13" height="52" rx="2"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+# Cargokit (Android/iOS app builds): the same pinned toolchain as rust-toolchain.toml.
+# A version number here needs the local patch in rust_builder/cargokit (upstream
+# accepts only stable/beta/nightly).
+cargo:
+  debug:
+    toolchain: "1.100.1"
+  release:
+    toolchain: "1.100.1"
+  profile:
+    toolchain: "1.100.1"

@@ -1,0 +1,30 @@
+// Android: Cargokit runs `cargo build` for every target ABI of the app build
+// (arm64-v8a, x86_64) with the app's NDK and packs libmessenger_signal.so as a
+// jniLib of this plugin. Needs rustup with the Android targets (see README).
+
+group 'app.messenger.messenger_signal_native'
+version '1.0'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'app.messenger.messenger_signal_native'
+    // No native code of its own: Cargokit compiles the Rust library with the
+    // app's NDK (flutter.ndkVersion from android/app/build.gradle.kts).
+    compileSdkVersion 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdkVersion 28
+    }
+}
+
+apply from: "../cargokit/gradle/plugin.gradle"
+cargokit {
+    manifestDir = "../../native"
+    libname = "messenger_signal"
+}
