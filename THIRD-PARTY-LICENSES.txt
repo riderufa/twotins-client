@@ -4,43 +4,43 @@ The Flutter engine notices (package sky_engine) are not repeated here: the
 Flutter build puts them into every app (assets/flutter_assets/NOTICES.Z).
 
 ================================================================================
-Rust crate addr2line 0.27.1
-Rust crate assert_matches 1.5.0
-Rust crate atomic 0.5.3
-Rust crate backtrace 0.3.77
-Rust crate bitflags 2.13.2
-Rust crate cfg-if 1.0.5
-Rust crate crossbeam-deque 0.8.8
-Rust crate crossbeam-epoch 0.9.21
-Rust crate crossbeam-utils 0.8.23
-Rust crate curve25519-dalek-derive 0.1.1
-Rust crate displaydoc 0.2.7
-Rust crate either 1.19.0
-Rust crate equivalent 1.0.3
-Rust crate gimli 0.34.1
-Rust crate hashbrown 0.14.5
-Rust crate hashbrown 0.17.2
-Rust crate indexmap 2.15.0
-Rust crate itertools 0.15.0
-Rust crate lazy_static 1.5.1
-Rust crate lock_api 0.4.14
-Rust crate log 0.4.35
-Rust crate num_cpus 1.17.0
-Rust crate object 0.40.0
-Rust crate once_cell 1.21.4
-Rust crate parking_lot_core 0.9.12
-Rust crate prost 0.14.6
-Rust crate prost-derive 0.14.6
-Rust crate rayon 1.12.0
-Rust crate rayon-core 1.13.0
-Rust crate regex 1.13.2
-Rust crate regex-automata 0.4.19
-Rust crate regex-syntax 0.8.12
-Rust crate rustc-demangle 0.1.28
-Rust crate scopeguard 1.2.0
-Rust crate smallvec 1.16.6
-Rust crate threadpool 1.8.1
-Rust crate uuid 1.29.3
+Rust: addr2line 0.27.1
+Rust: assert_matches 1.5.0
+Rust: atomic 0.5.3
+Rust: backtrace 0.3.77
+Rust: bitflags 2.13.2
+Rust: cfg-if 1.0.5
+Rust: crossbeam-deque 0.8.8
+Rust: crossbeam-epoch 0.9.21
+Rust: crossbeam-utils 0.8.23
+Rust: curve25519-dalek-derive 0.1.1
+Rust: displaydoc 0.2.7
+Rust: either 1.19.0
+Rust: equivalent 1.0.3
+Rust: gimli 0.34.1
+Rust: hashbrown 0.14.5
+Rust: hashbrown 0.17.2
+Rust: indexmap 2.15.0
+Rust: itertools 0.15.0
+Rust: lazy_static 1.5.1
+Rust: lock_api 0.4.14
+Rust: log 0.4.35
+Rust: num_cpus 1.17.0
+Rust: object 0.40.0
+Rust: once_cell 1.21.4
+Rust: parking_lot_core 0.9.12
+Rust: prost 0.14.6
+Rust: prost-derive 0.14.6
+Rust: rayon 1.12.0
+Rust: rayon-core 1.13.0
+Rust: regex 1.13.2
+Rust: regex-automata 0.4.19
+Rust: regex-syntax 0.8.12
+Rust: rustc-demangle 0.1.28
+Rust: scopeguard 1.2.0
+Rust: smallvec 1.16.6
+Rust: threadpool 1.8.1
+Rust: uuid 1.29.3
 --------------------------------------------------------------------------------
 
 Apache License
@@ -246,7 +246,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate addr2line 0.27.1
+Rust: addr2line 0.27.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2018 The gimli Developers
@@ -276,7 +276,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate adler2 2.0.1
+Rust: adler2 2.0.1
 --------------------------------------------------------------------------------
 
 Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
@@ -293,8 +293,8 @@ AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ================================================================================
-Rust crate adler2 2.0.1
-Rust crate proc-macro-crate 3.5.0
+Rust: adler2 2.0.1
+Rust: proc-macro-crate 3.5.0
 --------------------------------------------------------------------------------
 
 Apache License
@@ -500,29 +500,29 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate adler2 2.0.1
-Rust crate anyhow 1.0.105
-Rust crate async-trait 0.1.92
-Rust crate curve25519-dalek-derive 0.1.1
-Rust crate displaydoc 0.2.7
-Rust crate lazy_static 1.5.1
-Rust crate num_enum 0.7.6
-Rust crate num_enum_derive 0.7.6
-Rust crate once_cell 1.21.4
-Rust crate pin-project-lite 0.2.19
-Rust crate portable-atomic 1.15.0
-Rust crate proc-macro-crate 3.5.0
-Rust crate proc-macro2 1.0.107
-Rust crate quote 1.0.47
-Rust crate rustversion 1.0.23
-Rust crate serde 1.0.230
-Rust crate serde_core 1.0.230
-Rust crate serde_derive 1.0.230
-Rust crate syn 2.0.119
-Rust crate syn 3.0.10
-Rust crate thiserror 2.0.21
-Rust crate thiserror-impl 2.0.21
-Rust crate unicode-ident 1.0.27
+Rust: adler2 2.0.1
+Rust: anyhow 1.0.105
+Rust: async-trait 0.1.92
+Rust: curve25519-dalek-derive 0.1.1
+Rust: displaydoc 0.2.7
+Rust: lazy_static 1.5.1
+Rust: num_enum 0.7.6
+Rust: num_enum_derive 0.7.6
+Rust: once_cell 1.21.4
+Rust: pin-project-lite 0.2.19
+Rust: portable-atomic 1.15.0
+Rust: proc-macro-crate 3.5.0
+Rust: proc-macro2 1.0.107
+Rust: quote 1.0.47
+Rust: rustversion 1.0.23
+Rust: serde 1.0.230
+Rust: serde_core 1.0.230
+Rust: serde_derive 1.0.230
+Rust: syn 2.0.119
+Rust: syn 3.0.10
+Rust: thiserror 2.0.21
+Rust: thiserror-impl 2.0.21
+Rust: unicode-ident 1.0.27
 --------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any
@@ -550,42 +550,42 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate aead 0.5.2
-Rust crate aead 0.6.1
-Rust crate aes 0.9.4
-Rust crate aes-gcm-siv 0.12.1
-Rust crate block-buffer 0.10.4
-Rust crate block-buffer 0.12.2
-Rust crate block-padding 0.4.2
-Rust crate cbc 0.2.1
-Rust crate chacha20 0.10.2
-Rust crate chacha20 0.9.1
-Rust crate chacha20poly1305 0.10.1
-Rust crate cipher 0.4.4
-Rust crate cipher 0.5.2
-Rust crate const-oid 0.10.3
-Rust crate cpubits 0.1.1
-Rust crate cpufeatures 0.2.17
-Rust crate cpufeatures 0.3.2
-Rust crate crypto-common 0.1.7
-Rust crate crypto-common 0.2.2
-Rust crate ctr 0.10.1
-Rust crate digest 0.10.7
-Rust crate digest 0.11.3
-Rust crate ghash 0.6.0
-Rust crate hkdf 0.13.0
-Rust crate hmac 0.13.0
-Rust crate hybrid-array 0.4.16
-Rust crate inout 0.1.4
-Rust crate inout 0.2.6
-Rust crate md-5 0.10.6
-Rust crate opaque-debug 0.3.1
-Rust crate poly1305 0.8.0
-Rust crate polyval 0.7.3
-Rust crate sha1 0.11.0
-Rust crate sha2 0.11.3
-Rust crate universal-hash 0.5.1
-Rust crate universal-hash 0.6.1
+Rust: aead 0.5.2
+Rust: aead 0.6.1
+Rust: aes 0.9.4
+Rust: aes-gcm-siv 0.12.1
+Rust: block-buffer 0.10.4
+Rust: block-buffer 0.12.2
+Rust: block-padding 0.4.2
+Rust: cbc 0.2.1
+Rust: chacha20 0.10.2
+Rust: chacha20 0.9.1
+Rust: chacha20poly1305 0.10.1
+Rust: cipher 0.4.4
+Rust: cipher 0.5.2
+Rust: const-oid 0.10.3
+Rust: cpubits 0.1.1
+Rust: cpufeatures 0.2.17
+Rust: cpufeatures 0.3.2
+Rust: crypto-common 0.1.7
+Rust: crypto-common 0.2.2
+Rust: ctr 0.10.1
+Rust: digest 0.10.7
+Rust: digest 0.11.3
+Rust: ghash 0.6.0
+Rust: hkdf 0.13.0
+Rust: hmac 0.13.0
+Rust: hybrid-array 0.4.16
+Rust: inout 0.1.4
+Rust: inout 0.2.6
+Rust: md-5 0.10.6
+Rust: opaque-debug 0.3.1
+Rust: poly1305 0.8.0
+Rust: polyval 0.7.3
+Rust: sha1 0.11.0
+Rust: sha2 0.11.3
+Rust: universal-hash 0.5.1
+Rust: universal-hash 0.6.1
 --------------------------------------------------------------------------------
 
 Apache License
@@ -791,7 +791,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate aead 0.5.2
+Rust: aead 0.5.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019 The RustCrypto Project Developers
@@ -822,7 +822,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate aead 0.6.1
+Rust: aead 0.6.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019-2026 The RustCrypto Project Developers
@@ -853,7 +853,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate aes 0.9.4
+Rust: aes 0.9.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2024 The RustCrypto Project Developers
@@ -884,11 +884,11 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate aes-gcm-siv 0.12.1
-Rust crate chacha20 0.10.2
-Rust crate ghash 0.6.0
-Rust crate polyval 0.7.3
-Rust crate zeroize_derive 1.5.0
+Rust: aes-gcm-siv 0.12.1
+Rust: chacha20 0.10.2
+Rust: ghash 0.6.0
+Rust: polyval 0.7.3
+Rust: zeroize_derive 1.5.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019-2026 The RustCrypto Project Developers
@@ -918,9 +918,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate aho-corasick 1.1.5
-Rust crate byteorder 1.5.1
-Rust crate memchr 2.8.4
+Rust: aho-corasick 1.1.5
+Rust: byteorder 1.5.1
+Rust: memchr 2.8.4
 --------------------------------------------------------------------------------
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -928,9 +928,9 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ================================================================================
-Rust crate aho-corasick 1.1.5
-Rust crate byteorder 1.5.1
-Rust crate memchr 2.8.4
+Rust: aho-corasick 1.1.5
+Rust: byteorder 1.5.1
+Rust: memchr 2.8.4
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -956,9 +956,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Rust crate aho-corasick 1.1.5
-Rust crate byteorder 1.5.1
-Rust crate memchr 2.8.4
+Rust: aho-corasick 1.1.5
+Rust: byteorder 1.5.1
+Rust: memchr 2.8.4
 --------------------------------------------------------------------------------
 
 This is free and unencumbered software released into the public domain.
@@ -987,15 +987,162 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ================================================================================
-Rust crate allo-isolate 0.1.27
-Rust crate cmov 0.5.4
-Rust crate ctutils 0.4.9
-Rust crate derive-where 1.7.0
-Rust crate img-parts 0.4.0
-Rust crate zeroize 1.9.2
-Rust crate zeroize_derive 1.5.0
-Dart package clock 1.1.3
-Dart package fake_async 1.3.3
+Rust: allo-isolate 0.1.27
+Rust: cmov 0.5.4
+Rust: ctutils 0.4.9
+Rust: derive-where 1.7.0
+Rust: img-parts 0.4.0
+Rust: zeroize 1.9.2
+Rust: zeroize_derive 1.5.0
+Dart: clock 1.1.3
+Dart: fake_async 1.3.3
+Android: androidx.activity:activity 1.13.0
+Android: androidx.annotation:annotation 1.11.0
+Android: androidx.annotation:annotation-experimental 1.4.1
+Android: androidx.annotation:annotation-jvm 1.11.0
+Android: androidx.appcompat:appcompat 1.6.1
+Android: androidx.appcompat:appcompat-resources 1.6.1
+Android: androidx.arch.core:core-common 2.2.0
+Android: androidx.arch.core:core-runtime 2.2.0
+Android: androidx.biometric:biometric 1.1.0
+Android: androidx.camera.featurecombinationquery:featurecombinationquery 1.6.1
+Android: androidx.camera:camera-camera2 1.6.1
+Android: androidx.camera:camera-camera2-pipe 1.6.1
+Android: androidx.camera:camera-core 1.6.1
+Android: androidx.camera:camera-lifecycle 1.6.1
+Android: androidx.collection:collection 1.4.2
+Android: androidx.collection:collection-jvm 1.4.2
+Android: androidx.compose.runtime:runtime-annotation 1.9.0
+Android: androidx.compose.runtime:runtime-annotation-android 1.9.0
+Android: androidx.concurrent:concurrent-futures 1.1.0
+Android: androidx.concurrent:concurrent-futures-ktx 1.1.0
+Android: androidx.core:core 1.18.0
+Android: androidx.core:core-backported-fixes 1.0.0
+Android: androidx.core:core-ktx 1.18.0
+Android: androidx.core:core-viewtree 1.0.0
+Android: androidx.credentials:credentials 1.6.0
+Android: androidx.credentials:credentials-play-services-auth 1.6.0
+Android: androidx.cursoradapter:cursoradapter 1.0.0
+Android: androidx.customview:customview 1.0.0
+Android: androidx.datastore:datastore 1.1.7
+Android: androidx.datastore:datastore-android 1.1.7
+Android: androidx.datastore:datastore-core 1.1.7
+Android: androidx.datastore:datastore-core-android 1.1.7
+Android: androidx.datastore:datastore-core-okio 1.1.7
+Android: androidx.datastore:datastore-core-okio-jvm 1.1.7
+Android: androidx.datastore:datastore-preferences 1.1.7
+Android: androidx.datastore:datastore-preferences-android 1.1.7
+Android: androidx.datastore:datastore-preferences-core 1.1.7
+Android: androidx.datastore:datastore-preferences-core-android 1.1.7
+Android: androidx.datastore:datastore-preferences-proto 1.1.7
+Android: androidx.documentfile:documentfile 1.0.0
+Android: androidx.drawerlayout:drawerlayout 1.0.0
+Android: androidx.emoji2:emoji2 1.2.0
+Android: androidx.emoji2:emoji2-views-helper 1.2.0
+Android: androidx.exifinterface:exifinterface 1.4.2
+Android: androidx.fragment:fragment 1.7.1
+Android: androidx.interpolator:interpolator 1.0.0
+Android: androidx.legacy:legacy-support-core-utils 1.0.0
+Android: androidx.lifecycle:lifecycle-common 2.10.0
+Android: androidx.lifecycle:lifecycle-common-java8 2.10.0
+Android: androidx.lifecycle:lifecycle-common-jvm 2.10.0
+Android: androidx.lifecycle:lifecycle-livedata 2.10.0
+Android: androidx.lifecycle:lifecycle-livedata-core 2.10.0
+Android: androidx.lifecycle:lifecycle-livedata-core-ktx 2.10.0
+Android: androidx.lifecycle:lifecycle-process 2.10.0
+Android: androidx.lifecycle:lifecycle-runtime 2.10.0
+Android: androidx.lifecycle:lifecycle-runtime-android 2.10.0
+Android: androidx.lifecycle:lifecycle-viewmodel 2.10.0
+Android: androidx.lifecycle:lifecycle-viewmodel-android 2.10.0
+Android: androidx.lifecycle:lifecycle-viewmodel-savedstate 2.10.0
+Android: androidx.lifecycle:lifecycle-viewmodel-savedstate-android 2.10.0
+Android: androidx.loader:loader 1.1.0
+Android: androidx.localbroadcastmanager:localbroadcastmanager 1.1.0
+Android: androidx.media3:media3-common 1.9.2
+Android: androidx.media3:media3-container 1.9.2
+Android: androidx.media3:media3-database 1.9.2
+Android: androidx.media3:media3-datasource 1.9.2
+Android: androidx.media3:media3-decoder 1.9.2
+Android: androidx.media3:media3-exoplayer 1.9.2
+Android: androidx.media3:media3-exoplayer-dash 1.9.2
+Android: androidx.media3:media3-exoplayer-hls 1.9.2
+Android: androidx.media3:media3-exoplayer-rtsp 1.9.2
+Android: androidx.media3:media3-exoplayer-smoothstreaming 1.9.2
+Android: androidx.media3:media3-extractor 1.9.2
+Android: androidx.multidex:multidex 2.0.1
+Android: androidx.navigationevent:navigationevent 1.0.0
+Android: androidx.navigationevent:navigationevent-android 1.0.0
+Android: androidx.print:print 1.0.0
+Android: androidx.profileinstaller:profileinstaller 1.4.0
+Android: androidx.resourceinspection:resourceinspection-annotation 1.0.1
+Android: androidx.savedstate:savedstate 1.4.0
+Android: androidx.savedstate:savedstate-android 1.4.0
+Android: androidx.sqlite:sqlite 2.5.2
+Android: androidx.sqlite:sqlite-android 2.5.2
+Android: androidx.startup:startup-runtime 1.1.1
+Android: androidx.tracing:tracing 1.3.0
+Android: androidx.tracing:tracing-android 1.3.0
+Android: androidx.tracing:tracing-ktx 1.3.0
+Android: androidx.vectordrawable:vectordrawable 1.1.0
+Android: androidx.vectordrawable:vectordrawable-animated 1.1.0
+Android: androidx.versionedparcelable:versionedparcelable 1.1.1
+Android: androidx.viewpager:viewpager 1.0.0
+Android: androidx.window.extensions.core:core 1.0.0
+Android: androidx.window:window 1.2.0
+Android: androidx.window:window-java 1.2.0
+Android: com.getkeepsafe.relinker:relinker 1.4.5
+Android: com.google.android.datatransport:transport-api 5.0.0
+Android: com.google.android.datatransport:transport-backend-cct 5.0.0
+Android: com.google.android.datatransport:transport-runtime 5.0.0
+Android: com.google.auto.value:auto-value-annotations 1.6.3
+Android: com.google.code.findbugs:jsr305 3.0.2
+Android: com.google.code.gson:gson 2.13.2
+Android: com.google.crypto.tink:tink-android 1.23.0
+Android: com.google.dagger:dagger 2.59
+Android: com.google.errorprone:error_prone_annotations 2.41.0
+Android: com.google.firebase:firebase-annotations 18.0.0
+Android: com.google.firebase:firebase-bom 35.3.0
+Android: com.google.firebase:firebase-common 23.0.0
+Android: com.google.firebase:firebase-components 20.0.0
+Android: com.google.firebase:firebase-datatransport 21.0.0
+Android: com.google.firebase:firebase-encoders 18.0.0
+Android: com.google.firebase:firebase-encoders-json 19.0.0
+Android: com.google.firebase:firebase-encoders-proto 17.0.0
+Android: com.google.firebase:firebase-installations 20.0.1
+Android: com.google.firebase:firebase-installations-interop 18.0.0
+Android: com.google.firebase:firebase-messaging 26.0.3
+Android: com.google.guava:failureaccess 1.0.2
+Android: com.google.guava:guava 33.3.1-android
+Android: com.google.guava:listenablefuture 9999.0-empty-to-avoid-conflict-with-guava
+Android: com.squareup.okio:okio 3.4.0
+Android: com.squareup.okio:okio-jvm 3.4.0
+Android: jakarta.inject:jakarta.inject-api 2.0.1
+Android: javax.inject:javax.inject 1
+Android: org.jetbrains.kotlin:kotlin-android-extensions-runtime 1.9.22
+Android: org.jetbrains.kotlin:kotlin-bom 1.8.0
+Android: org.jetbrains.kotlin:kotlin-parcelize-runtime 1.9.22
+Android: org.jetbrains.kotlin:kotlin-stdlib 2.4.20
+Android: org.jetbrains.kotlin:kotlin-stdlib-jdk7 2.1.21
+Android: org.jetbrains.kotlin:kotlin-stdlib-jdk8 2.1.21
+Android: org.jetbrains.kotlinx:atomicfu 0.28.0
+Android: org.jetbrains.kotlinx:atomicfu-jvm 0.28.0
+Android: org.jetbrains.kotlinx:kotlinx-coroutines-android 1.11.0
+Android: org.jetbrains.kotlinx:kotlinx-coroutines-bom 1.11.0
+Android: org.jetbrains.kotlinx:kotlinx-coroutines-core 1.11.0
+Android: org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm 1.11.0
+Android: org.jetbrains.kotlinx:kotlinx-coroutines-play-services 1.11.0
+Android: org.jetbrains.kotlinx:kotlinx-serialization-bom 1.7.3
+Android: org.jetbrains.kotlinx:kotlinx-serialization-core 1.7.3
+Android: org.jetbrains.kotlinx:kotlinx-serialization-core-jvm 1.7.3
+Android: org.jetbrains:annotations 23.0.0
+Android: org.jspecify:jspecify 1.0.0
+iOS: Firebase 12.19.3
+iOS: FirebaseCore 12.19.3
+iOS: FirebaseCoreInternal 12.19.0
+iOS: FirebaseInstallations 12.19.0
+iOS: FirebaseMessaging 12.19.0
+iOS: GoogleDataTransport 10.1.1
+iOS: PromisesObjC 2.4.1
 --------------------------------------------------------------------------------
 
 Apache License
@@ -1201,7 +1348,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate android_log-sys 0.3.2
+Rust: android_log-sys 0.3.2
 --------------------------------------------------------------------------------
 
 Apache License
@@ -1407,7 +1554,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate android_log-sys 0.3.2
+Rust: android_log-sys 0.3.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016 The android_log_sys Developers
@@ -1431,7 +1578,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate android_logger 0.15.1
+Rust: android_logger 0.15.1
 --------------------------------------------------------------------------------
 
 Apache License
@@ -1637,7 +1784,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate android_logger 0.15.1
+Rust: android_logger 0.15.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016 The android_logger Developers
@@ -1661,22 +1808,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate anyhow 1.0.105
-Rust crate async-trait 0.1.92
-Rust crate libc 0.2.191
-Rust crate num_enum 0.7.6
-Rust crate num_enum_derive 0.7.6
-Rust crate proc-macro2 1.0.107
-Rust crate quote 1.0.47
-Rust crate rustversion 1.0.23
-Rust crate serde 1.0.230
-Rust crate serde_core 1.0.230
-Rust crate serde_derive 1.0.230
-Rust crate syn 2.0.119
-Rust crate syn 3.0.10
-Rust crate thiserror 2.0.21
-Rust crate thiserror-impl 2.0.21
-Rust crate unicode-ident 1.0.27
+Rust: anyhow 1.0.105
+Rust: async-trait 0.1.92
+Rust: libc 0.2.191
+Rust: num_enum 0.7.6
+Rust: num_enum_derive 0.7.6
+Rust: proc-macro2 1.0.107
+Rust: quote 1.0.47
+Rust: rustversion 1.0.23
+Rust: serde 1.0.230
+Rust: serde_core 1.0.230
+Rust: serde_derive 1.0.230
+Rust: syn 2.0.119
+Rust: syn 3.0.10
+Rust: thiserror 2.0.21
+Rust: thiserror-impl 2.0.21
+Rust: unicode-ident 1.0.27
 Bundled: Rust standard library 1.100.1
 --------------------------------------------------------------------------------
 
@@ -1858,7 +2005,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ================================================================================
-Rust crate assert_matches 1.5.0
+Rust: assert_matches 1.5.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016 Murarth
@@ -1888,9 +2035,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate atomic 0.5.3
-Rust crate lock_api 0.4.14
-Rust crate parking_lot_core 0.9.12
+Rust: atomic 0.5.3
+Rust: lock_api 0.4.14
+Rust: parking_lot_core 0.9.12
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016 The Rust Project Developers
@@ -1920,9 +2067,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate backtrace 0.3.77
-Rust crate cfg-if 1.0.5
-Rust crate rustc-demangle 0.1.28
+Rust: backtrace 0.3.77
+Rust: cfg-if 1.0.5
+Rust: rustc-demangle 0.1.28
 --------------------------------------------------------------------------------
 
 Copyright (c) 2014 Alex Crichton
@@ -1952,12 +2099,12 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate bitflags 2.13.2
-Rust crate log 0.4.35
-Rust crate regex 1.13.2
-Rust crate regex-automata 0.4.19
-Rust crate regex-syntax 0.8.12
-Rust crate threadpool 1.8.1
+Rust: bitflags 2.13.2
+Rust: log 0.4.35
+Rust: regex 1.13.2
+Rust: regex-automata 0.4.19
+Rust: regex-syntax 0.8.12
+Rust: threadpool 1.8.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2014 The Rust Project Developers
@@ -1987,7 +2134,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate block-buffer 0.10.4
+Rust: block-buffer 0.10.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2019 The RustCrypto Project Developers
@@ -2017,8 +2164,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate block-buffer 0.12.2
-Rust crate block-padding 0.4.2
+Rust: block-buffer 0.12.2
+Rust: block-padding 0.4.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2025 The RustCrypto Project Developers
@@ -2048,7 +2195,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate bytes 1.12.2
+Rust: bytes 1.12.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018 Carl Lerche
@@ -2078,8 +2225,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate cbc 0.2.1
-Rust crate ctr 0.10.1
+Rust: cbc 0.2.1
+Rust: ctr 0.10.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2022 RustCrypto Developers
@@ -2110,7 +2257,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate chacha20 0.9.1
+Rust: chacha20 0.9.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019-2023 The RustCrypto Project Developers
@@ -2140,7 +2287,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate chacha20poly1305 0.10.1
+Rust: chacha20poly1305 0.10.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019 The RustCrypto Project Developers
@@ -2170,7 +2317,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate cipher 0.4.4
+Rust: cipher 0.4.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2020 RustCrypto Developers
@@ -2200,7 +2347,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate cipher 0.5.2
+Rust: cipher 0.5.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2025 RustCrypto Developers
@@ -2230,8 +2377,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate cmov 0.5.4
-Rust crate hybrid-array 0.4.16
+Rust: cmov 0.5.4
+Rust: hybrid-array 0.4.16
 --------------------------------------------------------------------------------
 
 Copyright (c) 2022-2026 The RustCrypto Project Developers
@@ -2261,8 +2408,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate const-oid 0.10.3
-Rust crate cpufeatures 0.3.2
+Rust: const-oid 0.10.3
+Rust: cpufeatures 0.3.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2020-2026 The RustCrypto Project Developers
@@ -2292,7 +2439,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate const-str 1.1.0
+Rust: const-str 1.1.0
 --------------------------------------------------------------------------------
 
 MIT License
@@ -2318,7 +2465,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate cpubits 0.1.1
+Rust: cpubits 0.1.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2023-2026 The RustCrypto Project Developers
@@ -2348,7 +2495,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate cpufeatures 0.2.17
+Rust: cpufeatures 0.2.17
 --------------------------------------------------------------------------------
 
 Copyright (c) 2020-2025 The RustCrypto Project Developers
@@ -2378,9 +2525,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate crc32fast 1.5.6
-Rust crate env_filter 0.1.4
-Rust crate hex 0.4.3
+Rust: crc32fast 1.5.6
+Rust: env_filter 0.1.4
+Rust: hex 0.4.3
 --------------------------------------------------------------------------------
 
 Apache License
@@ -2586,7 +2733,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate crc32fast 1.5.6
+Rust: crc32fast 1.5.6
 --------------------------------------------------------------------------------
 
 MIT License
@@ -2612,9 +2759,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate crossbeam-deque 0.8.8
-Rust crate crossbeam-epoch 0.9.21
-Rust crate crossbeam-utils 0.8.23
+Rust: crossbeam-deque 0.8.8
+Rust: crossbeam-epoch 0.9.21
+Rust: crossbeam-utils 0.8.23
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -2646,7 +2793,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate crypto-common 0.1.7
+Rust: crypto-common 0.1.7
 --------------------------------------------------------------------------------
 
 Copyright (c) 2021 RustCrypto Developers
@@ -2676,7 +2823,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate crypto-common 0.2.2
+Rust: crypto-common 0.2.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2021-2026 RustCrypto Developers
@@ -2706,7 +2853,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate ctutils 0.4.9
+Rust: ctutils 0.4.9
 --------------------------------------------------------------------------------
 
 Copyright (c) 2025-2026 The RustCrypto Project Developers
@@ -2736,7 +2883,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate curve25519-dalek 5.1.0
+Rust: curve25519-dalek 5.1.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
@@ -2771,7 +2918,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Rust crate dart-sys 4.1.5
+Rust: dart-sys 4.1.5
 --------------------------------------------------------------------------------
 
 Copyright 2012, the Dart project authors.
@@ -2802,7 +2949,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Rust crate dashmap 5.5.3
+Rust: dashmap 5.5.3
 --------------------------------------------------------------------------------
 
 MIT License
@@ -2828,9 +2975,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate data-encoding 2.11.1
-Rust crate data-encoding-macro 0.1.21
-Rust crate data-encoding-macro-internal 0.1.19
+Rust: data-encoding 2.11.1
+Rust: data-encoding-macro 0.1.21
+Rust: data-encoding-macro-internal 0.1.19
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -2857,7 +3004,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate delegate-attr 0.3.1
+Rust: delegate-attr 0.3.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2020 Xidorn Quan
@@ -2887,7 +3034,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate derive-where 1.7.0
+Rust: derive-where 1.7.0
 --------------------------------------------------------------------------------
 
 MIT License
@@ -2913,8 +3060,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate derive_more 2.1.1
-Rust crate derive_more-impl 2.1.1
+Rust: derive_more 2.1.1
+Rust: derive_more-impl 2.1.1
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -2940,8 +3087,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate digest 0.10.7
-Rust crate hmac 0.13.0
+Rust: digest 0.10.7
+Rust: hmac 0.13.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2017 Artyom Pavlov
@@ -2971,7 +3118,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate digest 0.11.3
+Rust: digest 0.11.3
 --------------------------------------------------------------------------------
 
 Copyright (c) 2017-2025 RustCrypto Developers
@@ -3002,8 +3149,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate either 1.19.0
-Rust crate itertools 0.15.0
+Rust: either 1.19.0
+Rust: itertools 0.15.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015
@@ -3033,10 +3180,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate env_filter 0.1.4
-Rust crate toml_datetime 1.1.3+spec-1.1.0
-Rust crate toml_edit 0.25.21+spec-1.1.0
-Rust crate toml_parser 1.1.7+spec-1.1.0
+Rust: env_filter 0.1.4
+Rust: toml_datetime 1.1.3+spec-1.1.0
+Rust: toml_edit 0.25.21+spec-1.1.0
+Rust: toml_parser 1.1.7+spec-1.1.0
 --------------------------------------------------------------------------------
 
 Copyright (c) Individual contributors
@@ -3060,7 +3207,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate equivalent 1.0.3
+Rust: equivalent 1.0.3
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016--2023
@@ -3090,9 +3237,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate flutter_rust_bridge 2.13.0
-Rust crate flutter_rust_bridge_macros 2.13.0
-Dart package flutter_rust_bridge 2.13.0
+Rust: flutter_rust_bridge 2.13.0
+Rust: flutter_rust_bridge_macros 2.13.0
+Dart: flutter_rust_bridge 2.13.0
 --------------------------------------------------------------------------------
 
 MIT License
@@ -3118,15 +3265,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate futures 0.3.34
-Rust crate futures-channel 0.3.34
-Rust crate futures-core 0.3.34
-Rust crate futures-executor 0.3.34
-Rust crate futures-io 0.3.34
-Rust crate futures-macro 0.3.34
-Rust crate futures-sink 0.3.34
-Rust crate futures-task 0.3.34
-Rust crate futures-util 0.3.34
+Rust: futures 0.3.34
+Rust: futures-channel 0.3.34
+Rust: futures-core 0.3.34
+Rust: futures-executor 0.3.34
+Rust: futures-io 0.3.34
+Rust: futures-macro 0.3.34
+Rust: futures-sink 0.3.34
+Rust: futures-task 0.3.34
+Rust: futures-util 0.3.34
 --------------------------------------------------------------------------------
 
 Apache License
@@ -3333,15 +3480,15 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate futures 0.3.34
-Rust crate futures-channel 0.3.34
-Rust crate futures-core 0.3.34
-Rust crate futures-executor 0.3.34
-Rust crate futures-io 0.3.34
-Rust crate futures-macro 0.3.34
-Rust crate futures-sink 0.3.34
-Rust crate futures-task 0.3.34
-Rust crate futures-util 0.3.34
+Rust: futures 0.3.34
+Rust: futures-channel 0.3.34
+Rust: futures-core 0.3.34
+Rust: futures-executor 0.3.34
+Rust: futures-io 0.3.34
+Rust: futures-macro 0.3.34
+Rust: futures-sink 0.3.34
+Rust: futures-task 0.3.34
+Rust: futures-util 0.3.34
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016 Alex Crichton
@@ -3372,7 +3519,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate generic-array 0.14.7
+Rust: generic-array 0.14.7
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -3398,9 +3545,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate getrandom 0.2.17
-Rust crate getrandom 0.3.4
-Rust crate getrandom 0.4.4
+Rust: getrandom 0.2.17
+Rust: getrandom 0.3.4
+Rust: getrandom 0.4.4
 --------------------------------------------------------------------------------
 
 Apache License
@@ -3606,7 +3753,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate getrandom 0.2.17
+Rust: getrandom 0.2.17
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2024 The rust-random Project Developers
@@ -3637,7 +3784,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate getrandom 0.3.4
+Rust: getrandom 0.3.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2025 The rust-random Project Developers
@@ -3668,7 +3815,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate getrandom 0.4.4
+Rust: getrandom 0.4.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -3699,7 +3846,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate gimli 0.34.1
+Rust: gimli 0.34.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015 The Rust Project Developers
@@ -3729,8 +3876,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate hashbrown 0.14.5
-Rust crate hashbrown 0.17.2
+Rust: hashbrown 0.14.5
+Rust: hashbrown 0.17.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016 Amanieu d'Antras
@@ -3760,10 +3907,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate hax-lib 0.3.7
-Rust crate hax-lib 0.5.0
-Rust crate hax-lib-macros 0.3.7
-Rust crate hax-lib-macros 0.5.0
+Rust: hax-lib 0.3.7
+Rust: hax-lib 0.5.0
+Rust: hax-lib-macros 0.3.7
+Rust: hax-lib-macros 0.5.0
 --------------------------------------------------------------------------------
 
 Apache License
@@ -3958,7 +4105,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate hex 0.4.3
+Rust: hex 0.4.3
 --------------------------------------------------------------------------------
 
 Copyright (c) 2013-2014 The Rust Project Developers.
@@ -3983,7 +4130,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate hkdf 0.13.0
+Rust: hkdf 0.13.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015-2018 Vlad Filippov
@@ -4014,8 +4161,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate hpke-rs 0.7.0
-Rust crate hpke-rs-crypto 0.7.0
+Rust: hpke-rs 0.7.0
+Rust: hpke-rs-crypto 0.7.0
 --------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -4393,7 +4540,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ================================================================================
-Rust crate img-parts 0.4.0
+Rust: img-parts 0.4.0
 --------------------------------------------------------------------------------
 
 MIT License
@@ -4419,7 +4566,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate indexmap 2.15.0
+Rust: indexmap 2.15.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016--2017
@@ -4449,7 +4596,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate inout 0.1.4
+Rust: inout 0.1.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2022 The RustCrypto Project Developers
@@ -4480,7 +4627,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate inout 0.2.6
+Rust: inout 0.2.6
 --------------------------------------------------------------------------------
 
 Copyright (c) 2022-2025 The RustCrypto Project Developers
@@ -4511,7 +4658,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate libc 0.2.191
+Rust: libc 0.2.191
 --------------------------------------------------------------------------------
 
 Copyright (c) The Rust Project Developers
@@ -4541,16 +4688,16 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate libcrux-hacl-rs 0.0.5
-Rust crate libcrux-hmac 0.0.8
-Rust crate libcrux-intrinsics 0.0.8
-Rust crate libcrux-macros 0.0.3
-Rust crate libcrux-ml-kem 0.0.10
-Rust crate libcrux-platform 0.0.3
-Rust crate libcrux-secrets 0.0.6
-Rust crate libcrux-sha2 0.0.8
-Rust crate libcrux-sha3 0.0.10
-Rust crate libcrux-traits 0.0.8
+Rust: libcrux-hacl-rs 0.0.5
+Rust: libcrux-hmac 0.0.8
+Rust: libcrux-intrinsics 0.0.8
+Rust: libcrux-macros 0.0.3
+Rust: libcrux-ml-kem 0.0.10
+Rust: libcrux-platform 0.0.3
+Rust: libcrux-secrets 0.0.6
+Rust: libcrux-sha2 0.0.8
+Rust: libcrux-sha3 0.0.10
+Rust: libcrux-traits 0.0.8
 --------------------------------------------------------------------------------
 
 Apache License
@@ -4745,11 +4892,11 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate libsignal-core 0.1.0
-Rust crate libsignal-debug 0.1.0
-Rust crate libsignal-protocol 0.1.0
-Rust crate signal-crypto 0.1.0
-Rust crate spqr 1.7.0
+Rust: libsignal-core 0.1.0
+Rust: libsignal-debug 0.1.0
+Rust: libsignal-protocol 0.1.0
+Rust: signal-crypto 0.1.0
+Rust: spqr 1.7.0
 --------------------------------------------------------------------------------
 
 GNU AFFERO GENERAL PUBLIC LICENSE
@@ -5415,7 +5562,7 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 <https://www.gnu.org/licenses/>.
 
 ================================================================================
-Rust crate md-5 0.10.6
+Rust: md-5 0.10.6
 --------------------------------------------------------------------------------
 
 Copyright (c) 2006-2009 Graydon Hoare
@@ -5447,8 +5594,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate miniz_oxide 0.8.9
-Rust crate miniz_oxide 0.9.1
+Rust: miniz_oxide 0.8.9
+Rust: miniz_oxide 0.9.1
 --------------------------------------------------------------------------------
 
 MIT License
@@ -5478,11 +5625,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate miniz_oxide 0.8.9
-Rust crate miniz_oxide 0.9.1
-Rust crate pin-project-lite 0.2.19
-Rust crate portable-atomic 1.15.0
-Dart package cryptography 2.9.0
+Rust: miniz_oxide 0.8.9
+Rust: miniz_oxide 0.9.1
+Rust: pin-project-lite 0.2.19
+Rust: portable-atomic 1.15.0
+Dart: cryptography 2.9.0
 --------------------------------------------------------------------------------
 
 Apache License
@@ -5663,8 +5810,8 @@ Apache License
    END OF TERMS AND CONDITIONS
 
 ================================================================================
-Rust crate miniz_oxide 0.8.9
-Rust crate miniz_oxide 0.9.1
+Rust: miniz_oxide 0.8.9
+Rust: miniz_oxide 0.9.1
 --------------------------------------------------------------------------------
 
 MIT License
@@ -5693,8 +5840,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate miniz_oxide 0.8.9
-Rust crate miniz_oxide 0.9.1
+Rust: miniz_oxide 0.8.9
+Rust: miniz_oxide 0.9.1
 --------------------------------------------------------------------------------
 
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -5713,7 +5860,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ================================================================================
-Rust crate num_cpus 1.17.0
+Rust: num_cpus 1.17.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015-2025 Sean McArthur
@@ -5737,8 +5884,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Rust crate num_enum 0.7.6
-Rust crate num_enum_derive 0.7.6
+Rust: num_enum 0.7.6
+Rust: num_enum_derive 0.7.6
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018, Daniel Wagner-Hall
@@ -5770,7 +5917,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Rust crate object 0.40.0
+Rust: object 0.40.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015 The Gimli Developers
@@ -5800,7 +5947,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate opaque-debug 0.3.1
+Rust: opaque-debug 0.3.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2024 The RustCrypto Project Developers
@@ -5830,7 +5977,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate oslog 0.2.0
+Rust: oslog 0.2.0
 --------------------------------------------------------------------------------
 
 MIT License
@@ -5856,7 +6003,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate poly1305 0.8.0
+Rust: poly1305 0.8.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015-2019 RustCrypto Developers
@@ -5886,7 +6033,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate ppv-lite86 0.2.21
+Rust: ppv-lite86 0.2.21
 --------------------------------------------------------------------------------
 
 Apache License
@@ -6092,7 +6239,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate ppv-lite86 0.2.21
+Rust: ppv-lite86 0.2.21
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019 The CryptoCorrosion Contributors
@@ -6122,7 +6269,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate rand 0.10.5
+Rust: rand 0.10.5
 --------------------------------------------------------------------------------
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -6139,9 +6286,9 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 
 ================================================================================
-Rust crate rand 0.10.5
-Rust crate rand 0.9.5
-Rust crate rand_chacha 0.9.0
+Rust: rand 0.10.5
+Rust: rand 0.9.5
+Rust: rand_chacha 0.9.0
 --------------------------------------------------------------------------------
 
 Apache License
@@ -6322,11 +6469,11 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ================================================================================
-Rust crate rand 0.10.5
-Rust crate rand 0.9.5
-Rust crate rand_chacha 0.9.0
-Rust crate rand_core 0.6.4
-Rust crate rand_core 0.9.5
+Rust: rand 0.10.5
+Rust: rand 0.9.5
+Rust: rand_chacha 0.9.0
+Rust: rand_core 0.6.4
+Rust: rand_core 0.9.5
 --------------------------------------------------------------------------------
 
 Copyright 2018 Developers of the Rand project
@@ -6357,10 +6504,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate rand 0.9.5
-Rust crate rand_chacha 0.9.0
-Rust crate rand_core 0.6.4
-Rust crate rand_core 0.9.5
+Rust: rand 0.9.5
+Rust: rand_chacha 0.9.0
+Rust: rand_core 0.6.4
+Rust: rand_core 0.9.5
 --------------------------------------------------------------------------------
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -6377,7 +6524,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.
 
 ================================================================================
-Rust crate rand_core 0.10.1
+Rust: rand_core 0.10.1
 --------------------------------------------------------------------------------
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -6391,9 +6538,9 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 
 ================================================================================
-Rust crate rand_core 0.10.1
-Rust crate rand_core 0.6.4
-Rust crate rand_core 0.9.5
+Rust: rand_core 0.10.1
+Rust: rand_core 0.6.4
+Rust: rand_core 0.9.5
 --------------------------------------------------------------------------------
 
 Apache License
@@ -6585,7 +6732,7 @@ APPENDIX: How to apply the Apache License to your work.
    identification within third-party archives.
 
 ================================================================================
-Rust crate rand_core 0.10.1
+Rust: rand_core 0.10.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2026 The Rand Project Developers
@@ -6615,8 +6762,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate rayon 1.12.0
-Rust crate rayon-core 1.13.0
+Rust: rayon 1.12.0
+Rust: rayon-core 1.13.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2010 The Rust Project Developers
@@ -6646,7 +6793,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate scopeguard 1.2.0
+Rust: scopeguard 1.2.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
@@ -6676,8 +6823,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate sha1 0.11.0
-Rust crate sha2 0.11.3
+Rust: sha1 0.11.0
+Rust: sha2 0.11.3
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -6710,7 +6857,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate slab 0.4.12
+Rust: slab 0.4.12
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019 Carl Lerche
@@ -6740,7 +6887,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate smallvec 1.16.6
+Rust: smallvec 1.16.6
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018 The Servo Project Developers
@@ -6770,7 +6917,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate sorted-vec 0.8.11
+Rust: sorted-vec 0.8.11
 --------------------------------------------------------------------------------
 
 Apache License
@@ -6976,7 +7123,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate subtle 2.6.1
+Rust: subtle 2.6.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -7010,7 +7157,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Rust crate tokio 1.54.2
+Rust: tokio 1.54.2
 --------------------------------------------------------------------------------
 
 MIT License
@@ -7036,9 +7183,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate toml_datetime 1.1.3+spec-1.1.0
-Rust crate toml_edit 0.25.21+spec-1.1.0
-Rust crate toml_parser 1.1.7+spec-1.1.0
+Rust: toml_datetime 1.1.3+spec-1.1.0
+Rust: toml_edit 0.25.21+spec-1.1.0
+Rust: toml_parser 1.1.7+spec-1.1.0
 --------------------------------------------------------------------------------
 
 Apache License
@@ -7244,13 +7391,13 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate typenum 1.20.1
+Rust: typenum 1.20.1
 --------------------------------------------------------------------------------
 
 MIT OR Apache-2.0
 
 ================================================================================
-Rust crate typenum 1.20.1
+Rust: typenum 1.20.1
 --------------------------------------------------------------------------------
 
 Apache License
@@ -7456,7 +7603,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ================================================================================
-Rust crate typenum 1.20.1
+Rust: typenum 1.20.1
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -7482,7 +7629,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Rust crate unicode-ident 1.0.27
+Rust: unicode-ident 1.0.27
 --------------------------------------------------------------------------------
 
 UNICODE LICENSE V3
@@ -7526,7 +7673,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-Rust crate universal-hash 0.5.1
+Rust: universal-hash 0.5.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019-2020 RustCrypto Developers
@@ -7556,7 +7703,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate universal-hash 0.6.1
+Rust: universal-hash 0.6.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2019-2025 RustCrypto Developers
@@ -7586,7 +7733,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate uuid 1.29.3
+Rust: uuid 1.29.3
 --------------------------------------------------------------------------------
 
 Copyright (c) 2014 The Rust Project Developers
@@ -7617,7 +7764,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate winnow 1.0.5
+Rust: winnow 1.0.5
 --------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining
@@ -7640,7 +7787,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate x25519-dalek 3.0.0
+Rust: x25519-dalek 3.0.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2017-2021 isis agora lovecruft. All rights reserved.
@@ -7674,8 +7821,8 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Rust crate zerocopy 0.8.66
-Rust crate zerocopy-derive 0.8.66
+Rust: zerocopy 0.8.66
+Rust: zerocopy-derive 0.8.66
 --------------------------------------------------------------------------------
 
 Apache License
@@ -7881,8 +8028,8 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Rust crate zerocopy 0.8.66
-Rust crate zerocopy-derive 0.8.66
+Rust: zerocopy 0.8.66
+Rust: zerocopy-derive 0.8.66
 --------------------------------------------------------------------------------
 
 Copyright 2019 The Fuchsia Authors.
@@ -7911,8 +8058,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Rust crate zerocopy 0.8.66
-Rust crate zerocopy-derive 0.8.66
+Rust: zerocopy 0.8.66
+Rust: zerocopy-derive 0.8.66
 --------------------------------------------------------------------------------
 
 Copyright 2023 The Fuchsia Authors
@@ -7942,7 +8089,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Rust crate zeroize 1.9.2
+Rust: zeroize 1.9.2
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -7972,7 +8119,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Dart package _flutterfire_internals 1.4.0
+Dart: _flutterfire_internals 1.4.0
 --------------------------------------------------------------------------------
 
 Copyright 2017, the Chromium project authors. All rights reserved.
@@ -8003,13 +8150,13 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package android_file_picker 2.2.2
-Dart package file_picker 13.4.1
-Dart package file_picker_darwin 2.5.2
-Dart package file_picker_linux 2.0.5
-Dart package file_picker_platform_interface 4.3.0
-Dart package file_picker_web 4.2.2
-Dart package windows_file_picker 2.0.2
+Dart: android_file_picker 2.2.2
+Dart: file_picker 13.4.1
+Dart: file_picker_darwin 2.5.2
+Dart: file_picker_linux 2.0.5
+Dart: file_picker_platform_interface 4.3.0
+Dart: file_picker_web 4.2.2
+Dart: windows_file_picker 2.0.2
 --------------------------------------------------------------------------------
 
 MIT License
@@ -8035,9 +8182,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package args 2.7.0
-Dart package csslib 1.0.2
-Dart package logging 1.3.0
+Dart: args 2.7.0
+Dart: csslib 1.0.2
+Dart: logging 1.3.0
 --------------------------------------------------------------------------------
 
 Copyright 2013, the Dart project authors. 
@@ -8069,11 +8216,11 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package async 2.13.1
-Dart package collection 1.19.1
-Dart package mime 2.1.0
-Dart package stream_channel 2.1.4
-Dart package typed_data 1.4.0
+Dart: async 2.13.1
+Dart: collection 1.19.1
+Dart: mime 2.1.0
+Dart: stream_channel 2.1.4
+Dart: typed_data 1.4.0
 --------------------------------------------------------------------------------
 
 Copyright 2015, the Dart project authors. 
@@ -8105,8 +8252,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package boolean_selector 2.1.2
-Dart package meta 1.19.0
+Dart: boolean_selector 2.1.2
+Dart: meta 1.19.0
 --------------------------------------------------------------------------------
 
 Copyright 2016, the Dart project authors.
@@ -8138,7 +8285,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package build_cli_annotations 2.1.1
+Dart: build_cli_annotations 2.1.1
 --------------------------------------------------------------------------------
 
 MIT License
@@ -8164,7 +8311,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package cbor 6.5.4
+Dart: cbor 6.5.4
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -8190,9 +8337,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package characters 1.4.1
-Dart package ffi 2.2.0
-Dart package package_config 3.0.0
+Dart: characters 1.4.1
+Dart: ffi 2.2.0
+Dart: package_config 3.0.0
 --------------------------------------------------------------------------------
 
 Copyright 2019, the Dart project authors. 
@@ -8224,8 +8371,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package code_assets 2.2.0
-Dart package hooks 2.2.0
+Dart: code_assets 2.2.0
+Dart: hooks 2.2.0
 --------------------------------------------------------------------------------
 
 Copyright 2025, the Dart project authors.
@@ -8257,9 +8404,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package convert 3.1.2
-Dart package crypto 3.0.8
-Dart package vm_service 15.4.0
+Dart: convert 3.1.2
+Dart: crypto 3.0.8
+Dart: vm_service 15.4.0
 --------------------------------------------------------------------------------
 
 Copyright 2015, the Dart project authors.
@@ -8291,31 +8438,31 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package cross_file 0.3.5+5
-Dart package cupertino_ui 1.1.7
-Dart package file_selector_linux 0.9.4+1
-Dart package file_selector_macos 0.9.5+2
-Dart package file_selector_platform_interface 2.7.0
-Dart package file_selector_windows 0.9.3+6
-Dart package flutter_plugin_android_lifecycle 2.0.35
-Dart package image_picker_for_web 3.1.1
-Dart package image_picker_macos 0.2.2+1
-Dart package image_picker_platform_interface 2.11.2
-Dart package listen 1.0.1
-Dart package material_ui 1.11.1
-Dart package path_provider 2.1.6
-Dart package path_provider_android 2.3.1
-Dart package path_provider_foundation 2.6.0
-Dart package path_provider_linux 2.2.2
-Dart package path_provider_platform_interface 2.1.3
-Dart package url_launcher_linux 3.2.3
-Dart package url_launcher_web 2.4.3
-Dart package url_launcher_windows 3.1.6
-Dart package vector_math 2.4.3
-Dart package video_player 2.14.1
-Dart package video_player_android 2.13.0
-Dart package video_player_avfoundation 2.12.5
-Dart package video_player_platform_interface 6.9.0
+Dart: cross_file 0.3.5+5
+Dart: cupertino_ui 1.1.7
+Dart: file_selector_linux 0.9.4+1
+Dart: file_selector_macos 0.9.5+2
+Dart: file_selector_platform_interface 2.7.0
+Dart: file_selector_windows 0.9.3+6
+Dart: flutter_plugin_android_lifecycle 2.0.35
+Dart: image_picker_for_web 3.1.1
+Dart: image_picker_macos 0.2.2+1
+Dart: image_picker_platform_interface 2.11.2
+Dart: listen 1.0.1
+Dart: material_ui 1.11.1
+Dart: path_provider 2.1.6
+Dart: path_provider_android 2.3.1
+Dart: path_provider_foundation 2.6.0
+Dart: path_provider_linux 2.2.2
+Dart: path_provider_platform_interface 2.1.3
+Dart: url_launcher_linux 3.2.3
+Dart: url_launcher_web 2.4.3
+Dart: url_launcher_windows 3.1.6
+Dart: vector_math 2.4.3
+Dart: video_player 2.14.1
+Dart: video_player_android 2.13.0
+Dart: video_player_avfoundation 2.12.5
+Dart: video_player_platform_interface 6.9.0
 --------------------------------------------------------------------------------
 
 Copyright 2013 The Flutter Authors
@@ -8345,7 +8492,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package cupertino_icons 1.0.9
+Dart: cupertino_icons 1.0.9
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -8370,7 +8517,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Dart package dbus 0.8.1
+Dart: dbus 0.8.1
 --------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -8748,11 +8895,11 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ================================================================================
-Dart package device_info_plus 13.3.0
-Dart package device_info_plus_platform_interface 8.1.0
-Dart package package_info_plus 10.2.2
-Dart package package_info_plus_platform_interface 4.1.0
-Dart package share_plus_platform_interface 7.2.0
+Dart: device_info_plus 13.3.0
+Dart: device_info_plus_platform_interface 8.1.0
+Dart: package_info_plus 10.2.2
+Dart: package_info_plus_platform_interface 4.1.0
+Dart: share_plus_platform_interface 7.2.0
 --------------------------------------------------------------------------------
 
 Copyright 2017 The Chromium Authors. All rights reserved.
@@ -8784,7 +8931,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package ffi_leak_tracker 0.1.2
+Dart: ffi_leak_tracker 0.1.2
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -8817,9 +8964,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package file 7.0.1
-Dart package json_annotation 4.12.0
-Dart package platform 3.2.0
+Dart: file 7.0.1
+Dart: json_annotation 4.12.0
+Dart: platform 3.2.0
 --------------------------------------------------------------------------------
 
 Copyright 2017, the Dart project authors. All rights reserved.
@@ -8850,9 +8997,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package firebase_core 5.3.0
-Dart package firebase_core_platform_interface 8.2.0
-Dart package firebase_messaging 17.2.0
+Dart: firebase_core 5.3.0
+Dart: firebase_core_platform_interface 8.2.0
+Dart: firebase_messaging 17.2.0
 --------------------------------------------------------------------------------
 
 // Copyright 2017 The Chromium Authors. All rights reserved.
@@ -8884,8 +9031,8 @@ Dart package firebase_messaging 17.2.0
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package firebase_core_web 4.3.0
-Dart package firebase_messaging_web 4.4.0
+Dart: firebase_core_web 4.3.0
+Dart: firebase_messaging_web 4.4.0
 --------------------------------------------------------------------------------
 
 // Copyright 2020 The Chromium Authors. All rights reserved.
@@ -8917,7 +9064,7 @@ Dart package firebase_messaging_web 4.4.0
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package firebase_messaging_platform_interface 4.12.1
+Dart: firebase_messaging_platform_interface 4.12.1
 --------------------------------------------------------------------------------
 
 Copyright 2020, the Chromium project authors. All rights reserved.
@@ -8948,8 +9095,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package fixnum 1.1.1
-Dart package stack_trace 1.12.2
+Dart: fixnum 1.1.1
+Dart: stack_trace 1.12.2
 --------------------------------------------------------------------------------
 
 Copyright 2014, the Dart project authors.
@@ -8981,10 +9128,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package flutter Flutter SDK
-Dart package flutter_localizations Flutter SDK
-Dart package flutter_test Flutter SDK
-Dart package flutter_web_plugins Flutter SDK
+Dart: flutter Flutter SDK
+Dart: flutter_localizations Flutter SDK
+Dart: flutter_test Flutter SDK
+Dart: flutter_web_plugins Flutter SDK
 --------------------------------------------------------------------------------
 
 Copyright 2014 The Flutter Authors. All rights reserved.
@@ -9014,9 +9161,9 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package flutter_riverpod 3.5.0
-Dart package riverpod 3.5.0
-Dart package state_notifier 1.0.0
+Dart: flutter_riverpod 3.5.0
+Dart: riverpod 3.5.0
+Dart: state_notifier 1.0.0
 --------------------------------------------------------------------------------
 
 MIT License
@@ -9042,11 +9189,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package flutter_secure_storage 11.2.0
-Dart package flutter_secure_storage_linux 3.0.3
-Dart package flutter_secure_storage_platform_interface 2.1.1
-Dart package flutter_secure_storage_web 2.1.1
-Dart package flutter_secure_storage_windows 4.2.2
+Dart: flutter_secure_storage 11.2.0
+Dart: flutter_secure_storage_linux 3.0.3
+Dart: flutter_secure_storage_platform_interface 2.1.1
+Dart: flutter_secure_storage_web 2.1.1
+Dart: flutter_secure_storage_windows 4.2.2
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -9080,7 +9227,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package flutter_secure_storage_darwin 0.4.3
+Dart: flutter_secure_storage_darwin 0.4.3
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -9114,13 +9261,13 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package hex 0.2.0
+Dart: hex 0.2.0
 --------------------------------------------------------------------------------
 
 See UNLICENSE file.
 
 ================================================================================
-Dart package hex 0.2.0
+Dart: hex 0.2.0
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -9146,7 +9293,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package html 0.15.7
+Dart: html 0.15.7
 --------------------------------------------------------------------------------
 
 Copyright (c) 2006-2012 The Authors
@@ -9174,13 +9321,13 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Dart package http 1.6.0
-Dart package http_parser 4.1.2
-Dart package matcher 0.12.20
-Dart package path 1.9.1
-Dart package pub_semver 2.2.1
-Dart package source_span 1.10.2
-Dart package string_scanner 1.4.1
+Dart: http 1.6.0
+Dart: http_parser 4.1.2
+Dart: matcher 0.12.20
+Dart: path 1.9.1
+Dart: pub_semver 2.2.1
+Dart: source_span 1.10.2
+Dart: string_scanner 1.4.1
 --------------------------------------------------------------------------------
 
 Copyright 2014, the Dart project authors. 
@@ -9212,9 +9359,9 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package image_picker 1.2.4
-Dart package image_picker_android 0.8.13+25
-Dart package image_picker_ios 0.8.13+16
+Dart: image_picker 1.2.4
+Dart: image_picker_android 0.8.13+25
+Dart: image_picker_ios 0.8.13+16
 --------------------------------------------------------------------------------
 
 image_picker
@@ -9450,13 +9597,13 @@ aFileChooser
    limitations under the License.
 
 ================================================================================
-Dart package image_picker_linux 0.2.2
-Dart package image_picker_windows 0.2.2
-Dart package path_provider_windows 2.3.0
-Dart package plugin_platform_interface 2.1.8
-Dart package url_launcher_platform_interface 2.3.2
-Dart package video_player_web 2.4.0
-Dart package xdg_directories 1.1.0
+Dart: image_picker_linux 0.2.2
+Dart: image_picker_windows 0.2.2
+Dart: path_provider_windows 2.3.0
+Dart: plugin_platform_interface 2.1.8
+Dart: url_launcher_platform_interface 2.3.2
+Dart: video_player_web 2.4.0
+Dart: xdg_directories 1.1.0
 --------------------------------------------------------------------------------
 
 Copyright 2013 The Flutter Authors. All rights reserved.
@@ -9486,7 +9633,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package intl 0.20.3
+Dart: intl 0.20.3
 --------------------------------------------------------------------------------
 
 Copyright 2013, the Dart project authors.
@@ -9518,10 +9665,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package jni 1.2.1
-Dart package leak_tracker 11.0.2
-Dart package leak_tracker_flutter_testing 3.0.10
-Dart package leak_tracker_testing 3.0.2
+Dart: jni 1.2.1
+Dart: leak_tracker 11.0.2
+Dart: leak_tracker_flutter_testing 3.0.10
+Dart: leak_tracker_testing 3.0.2
 --------------------------------------------------------------------------------
 
 Copyright 2022, the Dart project authors.
@@ -9553,8 +9700,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package jni_flutter 1.1.0
-Dart package jni_util 1.0.0
+Dart: jni_flutter 1.1.0
+Dart: jni_util 1.0.0
 --------------------------------------------------------------------------------
 
 Copyright 2026, the Dart project authors.
@@ -9586,7 +9733,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package material_color_utilities 0.13.0
+Dart: material_color_utilities 0.13.0
 --------------------------------------------------------------------------------
 
 Apache License
@@ -9792,7 +9939,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-Dart package mobile_scanner 7.5.0
+Dart: mobile_scanner 7.5.0
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -9826,8 +9973,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package objective_c 9.6.4
-Dart package record_use 1.1.1
+Dart: objective_c 9.6.4
+Dart: record_use 1.1.1
 --------------------------------------------------------------------------------
 
 Copyright 2024, the Dart project authors.
@@ -9859,7 +10006,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package open_filex 5.0.0
+Dart: open_filex 5.0.0
 --------------------------------------------------------------------------------
 
 Copyright 2018 crazecoder. All rights reserved.
@@ -9891,13 +10038,13 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package passkeys 2.24.2
-Dart package passkeys_android 2.15.0
-Dart package passkeys_darwin 0.4.8
-Dart package passkeys_doctor 1.7.1
-Dart package passkeys_platform_interface 2.11.0
-Dart package passkeys_web 2.11.0
-Dart package passkeys_windows 0.1.6
+Dart: passkeys 2.24.2
+Dart: passkeys_android 2.15.0
+Dart: passkeys_darwin 0.4.8
+Dart: passkeys_doctor 1.7.1
+Dart: passkeys_platform_interface 2.11.0
+Dart: passkeys_web 2.11.0
+Dart: passkeys_windows 0.1.6
 --------------------------------------------------------------------------------
 
 Copyright (c) 2023, Corbado GmbH
@@ -9929,8 +10076,8 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package petitparser 7.1.0
-Dart package xml 7.1.0
+Dart: petitparser 7.1.0
+Dart: xml 7.1.0
 --------------------------------------------------------------------------------
 
 The MIT License
@@ -9957,7 +10104,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Dart package pointycastle 4.0.0
+Dart: pointycastle 4.0.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2000 - 2019 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)
@@ -9980,7 +10127,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Dart package qr 3.0.3
+Dart: qr 3.0.3
 --------------------------------------------------------------------------------
 
 Copyright 2014, the Dart QR project authors. All rights reserved.
@@ -10011,7 +10158,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package qr_flutter 4.1.0
+Dart: qr_flutter 4.1.0
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -10045,7 +10192,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package share_plus 13.3.1
+Dart: share_plus 13.3.1
 --------------------------------------------------------------------------------
 
 Copyright 2017, the Flutter project authors. All rights reserved.
@@ -10077,7 +10224,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package sqflite_common 2.5.17
+Dart: sqflite_common 2.5.17
 --------------------------------------------------------------------------------
 
 BSD 2-Clause License
@@ -10107,7 +10254,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package sqflite_sqlcipher 3.4.1
+Dart: sqflite_sqlcipher 3.4.1
 --------------------------------------------------------------------------------
 
 Copyright (c) 2017, Alexandre Roux Tekartik.
@@ -10131,7 +10278,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package synchronized 3.6.1+1
+Dart: synchronized 3.6.1+1
 --------------------------------------------------------------------------------
 
 MIT License
@@ -10157,7 +10304,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Dart package term_glyph 1.2.2
+Dart: term_glyph 1.2.2
 --------------------------------------------------------------------------------
 
 Copyright 2017, the Dart project authors. 
@@ -10189,7 +10336,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package test_api 0.7.14
+Dart: test_api 0.7.14
 --------------------------------------------------------------------------------
 
 Copyright 2018, the Dart project authors. 
@@ -10221,7 +10368,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package uuid 4.6.0
+Dart: uuid 4.6.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2021 Yulian Kuncheff
@@ -10233,7 +10380,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Dart package web 1.1.2
+Dart: web 1.1.2
 --------------------------------------------------------------------------------
 
 Copyright 2023, the Dart project authors.
@@ -10264,7 +10411,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package web_socket 1.0.1
+Dart: web_socket 1.0.1
 --------------------------------------------------------------------------------
 
 Copyright 2024, the Dart project authors. 
@@ -10296,7 +10443,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package web_socket_channel 3.0.3
+Dart: web_socket_channel 3.0.3
 --------------------------------------------------------------------------------
 
 Copyright 2016, the Dart project authors. 
@@ -10328,7 +10475,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package win32 6.4.0
+Dart: win32 6.4.0
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -10361,7 +10508,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package win32_registry 3.0.3
+Dart: win32_registry 3.0.3
 --------------------------------------------------------------------------------
 
 BSD 3-Clause License
@@ -10394,7 +10541,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-Dart package yaml 3.1.4
+Dart: yaml 3.1.4
 --------------------------------------------------------------------------------
 
 Copyright (c) 2014, the Dart project authors.
@@ -10670,6 +10817,8 @@ DEALINGS IN THE SOFTWARE.
 
 ================================================================================
 Bundled: SQLCipher (Android and iOS) 4.10.0
+Android: net.zetetic:sqlcipher-android 4.10.0
+iOS: SQLCipher 4.10.0
 --------------------------------------------------------------------------------
 
 Copyright (c) 2025, ZETETIC LLC
@@ -10696,3 +10845,425 @@ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Android: androidx.camera:camera-core 1.6.1
+--------------------------------------------------------------------------------
+
+Copyright 2011 The LibYuv Project Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Android: androidx.datastore:datastore-preferences-external-protobuf 1.1.7
+Android: com.google.crypto.tink:tink-android 1.23.0
+--------------------------------------------------------------------------------
+
+Copyright 2008 Google Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Code generated by the Protocol Buffer compiler is owned by the owner
+of the input file used when generating it.  This code is not
+standalone and requires a support library to be linked with it.  This
+support library is itself covered by the above license.
+
+================================================================================
+Android: com.google.android.datatransport:transport-runtime 5.0.0
+--------------------------------------------------------------------------------
+
+Copyright 2012 The Dagger Authors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+================================================================================
+Android: jakarta.inject:jakarta.inject-api 2.0.1
+--------------------------------------------------------------------------------
+
+# Notices for Eclipse Jakarta Dependency Injection
+
+This content is produced and maintained by the Eclipse Jakarta Dependency Injection project.
+
+* Project home: https://projects.eclipse.org/projects/cdi.batch
+
+## Trademarks
+
+Jakarta Dependency Injection is a trademark of the Eclipse Foundation.
+
+## Copyright
+
+All content is the property of the respective authors or their employers. For
+more information regarding authorship of content, please consult the listed
+source code repository logs.
+
+## Declared Project Licenses
+
+This program and the accompanying materials are made available under the terms
+of the Apache License, Version 2.0 which is available at
+https://www.apache.org/licenses/LICENSE-2.0.
+
+SPDX-License-Identifier: Apache-2.0
+
+## Source Code
+
+The project maintains the following source code repositories:
+
+https://github.com/eclipse-ee4j/injection-api
+https://github.com/eclipse-ee4j/injection-spec
+https://github.com/eclipse-ee4j/injection-tck
+
+## Third-party Content
+
+This project leverages the following third party content.
+
+None
+
+## Cryptography
+
+None
+
+================================================================================
+iOS: FMDB 2.7.12
+--------------------------------------------------------------------------------
+
+If you are using FMDB in your project, I'd love to hear about it.  Let Gus know
+by sending an email to gus@flyingmeat.com.
+
+And if you happen to come across either Gus Mueller or Rob Ryan in a bar, you
+might consider purchasing a drink of their choosing if FMDB has been useful to
+you.
+
+Finally, and shortly, this is the MIT License.
+
+Copyright (c) 2008-2014 Flying Meat Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+================================================================================
+iOS: GoogleUtilities 8.1.5
+--------------------------------------------------------------------------------
+
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+================================================================================
+
+Copyright (c) 2017 Landon J. Fuller <landon@landonf.org>
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+iOS: nanopb 3.30910.0
+--------------------------------------------------------------------------------
+
+Copyright (c) 2011 Petteri Aimonen <jpa at nanopb.mail.kapsi.fi>
+
+This software is provided 'as-is', without any express or 
+implied warranty. In no event will the authors be held liable 
+for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any 
+purpose, including commercial applications, and to alter it and 
+redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you 
+   must not claim that you wrote the original software. If you use 
+   this software in a product, an acknowledgment in the product 
+   documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and 
+   must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source 
+   distribution.

@@ -4,7 +4,7 @@ Flutter client of the E2EE messenger TwoTins. This repository is **public**: eve
 write in a PR is visible to everyone. The server lives in a private repository; if you have access to it, its
 `AGENTS.md` links to the project status and backlogs. Do not copy anything from there into this repository.
 
-- **Never publish:** secrets, server addresses other than `twotins.app`, people's names or email addresses, details of
+- **Never publish:** secrets, server addresses other than `twotins.app`, people's names or email addresses (except the copyright holder in the license notices), details of
   an unfixed vulnerability (prepare such a fix privately and ask the maintainer).
 - **Overview:** [`README.md`](README.md). Building and publishing the source of a build: [`BUILDING.md`](BUILDING.md).
 - **License:** AGPL-3.0-only with an app store permission ([`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md)). A new dependency needs a

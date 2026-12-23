@@ -52,7 +52,9 @@ Choose your own development team and bundle id in Xcode (`ios/Runner.xcworkspace
 ## For maintainers: publishing the source of a build
 
 Every build given to anyone else needs a tag `v<version>+<build>` (the `version` in `pubspec.yaml`), and the
-source of exactly that commit must be available next to the build.
+source of exactly that commit must be available next to the build. The About screen links to this tag, built from the
+version and build number of the app: with `--build-number`, tag with the number you passed.
+Don't publish APKs built with `--split-per-abi`: Flutter changes their version code, so the link would not match the tag.
 
 1. If dependencies changed, regenerate the notices (Android SDK and cargo needed; the generator fails on
    a component without a known license) and commit the result:

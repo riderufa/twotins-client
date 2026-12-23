@@ -134,7 +134,8 @@ cleanup() {
   # Stop active writers gracefully first so persistent cache volumes are not left half-written.
   docker stop -t 5 "$P-client" >/dev/null 2>&1 || true
   # -v: also remove anonymous volumes (an image VOLUME not covered by a mount).
-  docker rm -f -v "$P-pg" "$P-api" "$P-client" >/dev/null 2>&1 || true
+  # "$P-go-test" is a possible leftover of the server's own check, which shares the lock and the prefix.
+  docker rm -f -v "$P-pg" "$P-api" "$P-client" "$P-go-test" >/dev/null 2>&1 || true
   if [[ -n "$CLIENT_PID" ]]; then
     wait "$CLIENT_PID" >/dev/null 2>&1 || true
     CLIENT_PID=""

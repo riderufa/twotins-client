@@ -14,6 +14,7 @@ import 'crypto/native/frb_generated.dart';
 import 'l10n/strings.dart';
 import 'providers.dart';
 import 'storage/install_guard.dart';
+import 'ui/about_screen.dart';
 import 'ui/chats_screen.dart';
 import 'ui/device_screens.dart';
 import 'ui/theme.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
         )
       : null;
   await SignalNative.init(externalLibrary: iosLibrary);
+  registerThirdPartyLicenses();
   runApp(
     await buildAppRoot(
       reconcile: kIsWeb ? null : reconcilePlatformInstall,
