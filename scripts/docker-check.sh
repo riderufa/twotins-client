@@ -130,6 +130,12 @@ step() { printf '\n==> [%s] %s\n' "$(elapsed)" "$*"; }
 
 CLIENT_PID=""
 
+# The classic docker builder leaves the untagged build stage of the server image behind,
+# about 250 MB per run. Called only at the very end: until then it is the build cache.
+prune_server_build() {
+  docker image prune -f --filter label=messenger.build=server >/dev/null 2>&1 || true
+}
+
 cleanup() {
   # Stop active writers gracefully first so persistent cache volumes are not left half-written.
   docker stop -t 5 "$P-client" >/dev/null 2>&1 || true
@@ -148,7 +154,7 @@ cleanup() {
 }
 trap 'exit 130' INT
 trap 'exit 143' TERM
-trap 'trap "" INT TERM; cleanup' EXIT
+trap 'trap "" INT TERM; cleanup; prune_server_build' EXIT
 cleanup
 
 # Validate existing cache volumes in a single container against their expected version stamps
@@ -243,7 +249,7 @@ if [[ -n "$SERVER_DIR" ]]; then
     docker exec "$P-pg" pg_isready -h 127.0.0.1 -U postgres -d messenger >/dev/null 2>&1 && break
     sleep 1
   done
-  docker build -q -t "$P-api" "$SERVER_DIR" >/dev/null
+  docker build -q --force-rm -t "$P-api" "$SERVER_DIR" >/dev/null
   # distroless runs as nonroot (65532): give it the mail volume
   docker run --rm -v "$P-mail:/mail" "$PG_IMAGE" chown 65532:65532 /mail
   docker run -d --name "$P-api" --network "$P" -v "$P-mail:/mail" \
