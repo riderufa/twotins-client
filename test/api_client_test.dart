@@ -303,4 +303,51 @@ void main() {
     );
     expect(api.tokens!.accessToken, 'access-2');
   });
+
+  test('server unauthorized arriving while refresh onTokens is in flight '
+      'waits for refresh and retries once with the rotated token', () async {
+    var refreshCalls = 0;
+    final persistStarted = Completer<void>();
+    final persistDone = Completer<void>();
+    final req2Entered = Completer<void>();
+    final releaseReq2 = Completer<void>();
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      onTokens: (_) async {
+        if (!persistStarted.isCompleted) persistStarted.complete();
+        await persistDone.future;
+      },
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/v1/session/refresh') {
+          refreshCalls++;
+          return json(200, tokens('2').toJson());
+        }
+        if (req.url.path == '/v1/contacts' &&
+            req.headers['Authorization'] == 'Bearer access-1') {
+          req2Entered.complete();
+          await releaseReq2.future;
+          return error(401, 'unauthorized');
+        }
+        if (req.url.path == '/v1/me' &&
+            req.headers['Authorization'] == 'Bearer access-1') {
+          return error(401, 'session_expired');
+        }
+        return json(200, {'ok': req.url.path});
+      }),
+    )..restore(tokens('1'));
+
+    final r2 = api.authGet('/v1/contacts');
+    await req2Entered.future;
+    final r1 = api.authGet('/v1/me');
+    // r1 rotated on server and is paused in onTokens (so _tokens is still T1).
+    await persistStarted.future;
+    // r2 gets 401 unauthorized while onTokens is still awaiting!
+    releaseReq2.complete();
+    await Future<void>.delayed(Duration.zero);
+    persistDone.complete();
+
+    expect(await r1, {'ok': '/v1/me'});
+    expect(await r2, {'ok': '/v1/contacts'});
+    expect(refreshCalls, 1);
+  });
 }

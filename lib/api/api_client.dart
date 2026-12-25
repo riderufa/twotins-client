@@ -198,13 +198,19 @@ class ApiClient {
     _tokens = tokens;
   }
 
-  /// Installs tokens from a new session and persists them.
+  /// Installs tokens for a new session (or clears the session when `null`) and
+  /// persists them. Unlike token rotation inside [refresh], this detaches any
+  /// in-flight refresh of the previous session.
   Future<void> setSession(SessionTokens? tokens) async {
     final epoch = ++_sessionEpoch;
     _refreshing = null;
     _refreshingFor = null;
     await _onTokens(tokens);
     if (_sessionEpoch == epoch) {
+      // Bump again on install so any request that started with the previous
+      // tokens while `_onTokens` was awaiting sees a different epoch and never
+      // mistakes session replacement for a same-session rotation.
+      _sessionEpoch++;
       _tokens = tokens;
     }
   }
@@ -278,17 +284,41 @@ class ApiClient {
         // Another request already rotated this session while our request was
         // in flight: retry once with the current token without refreshing again.
         final next = identical(cur, t) ? await refresh() : cur;
-        return _send(method, path, body: body, auth: next.accessToken);
+        return _sendRetry(method, path, body, next.accessToken, epoch);
       }
       if (e.status == 401 && e.fromServer && e.code == 'unauthorized') {
-        // If this same session rotated while our request was in flight, the
-        // server rejects the old access token with `unauthorized`: retry once
-        // with the rotated token.
-        if (cur != null && _sessionEpoch == epoch && !identical(cur, t)) {
-          return _send(method, path, body: body, auth: cur.accessToken);
+        // If this same session rotated (or is mid-rotation) while our request
+        // was in flight, the server rejects the old access token with
+        // `unauthorized`: wait for the rotation if in flight and retry once.
+        if (cur != null && _sessionEpoch == epoch) {
+          if (!identical(cur, t)) {
+            return _sendRetry(method, path, body, cur.accessToken, epoch);
+          }
+          final inFlight = _refreshing;
+          if (inFlight != null && identical(_refreshingFor, t)) {
+            final next = await inFlight;
+            return _sendRetry(method, path, body, next.accessToken, epoch);
+          }
         }
       }
       if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
+        throw ApiException(401, 'session_replaced', fromServer: false);
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _sendRetry(
+    String method,
+    String path,
+    Object? body,
+    String accessToken,
+    int epoch,
+  ) async {
+    try {
+      return await _send(method, path, body: body, auth: accessToken);
+    } on ApiException catch (e) {
+      if (e.status == 401 && (_tokens == null || _sessionEpoch != epoch)) {
         throw ApiException(401, 'session_replaced', fromServer: false);
       }
       rethrow;
