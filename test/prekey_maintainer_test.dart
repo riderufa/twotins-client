@@ -218,14 +218,18 @@ void main() {
   });
 
   test('a call during a run makes the run repeat', () async {
+    final firstStarted = Completer<void>();
     final gate = Completer<void>();
     var calls = 0;
     server.onCount = () async {
-      if (++calls == 1) await gate.future;
+      if (++calls == 1) {
+        firstStarted.complete();
+        await gate.future;
+      }
     };
     final m = maintainer();
     final first = m.refresh();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await firstStarted.future;
     expect(server.countRequests, 1);
     server.drain(90); // keys were claimed while the first run was busy
     final second = m.refresh();
