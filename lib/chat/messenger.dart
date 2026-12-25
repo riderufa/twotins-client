@@ -66,7 +66,7 @@ export 'safety_code.dart';
 /// Everything is end-to-end encrypted; the server only sees ciphertext.
 class Messenger {
   Messenger({
-    required this.api,
+    required ApiClient api,
     required this.repo,
     required this.store,
     required this.userId,
@@ -78,28 +78,28 @@ class Messenger {
     AttachmentStorage? attachmentStorage,
     AttachmentService? attachments,
     DateTime Function()? clock,
-  }) {
+  }) : api = api.forAccount(userId) {
     final guard = ApiGuard(onSessionLost);
     this.attachments = attachments ??
         (attachmentStorage == null
             ? null
             : AttachmentService(
-                api: api,
+                api: this.api,
                 repo: repo,
                 guard: guard,
                 storage: attachmentStorage,
                 clock: clock,
               ));
     contacts = ContactService(
-        api: api,
+        api: this.api,
         repo: repo,
         guard: guard,
         onTrustRestored: (peer) =>
             unawaited(_queueTrustWork(peer).catchError((Object _) {})));
-    sessions = SessionService(store: store, api: api, guard: guard);
+    sessions = SessionService(store: store, api: this.api, guard: guard);
     outgoing = Outgoing(repo: repo, sessions: sessions, contacts: contacts);
     groups = GroupService(
-      api: api,
+      api: this.api,
       repo: repo,
       guard: guard,
       sessions: sessions,
@@ -115,7 +115,7 @@ class Messenger {
       clock: clock,
     );
     outbox = OutboxSender(
-      api: api,
+      api: this.api,
       repo: repo,
       onSessionLost: onSessionLost,
       beforeFlush: _preparePending,
@@ -152,14 +152,14 @@ class Messenger {
       onAttachmentReceived: this.attachments?.maybeAutoDownload,
     );
     blocks = BlockService(
-      api: api,
+      api: this.api,
       repo: repo,
       guard: guard,
       onUnblocked: _onUnblocked,
     );
-    reports = ReportService(api: api, guard: guard);
+    reports = ReportService(api: this.api, guard: guard);
     inbox = InboxReceiver(
-      api: api,
+      api: this.api,
       repo: repo,
       guard: guard,
       handleDirect: incoming.handle,

@@ -34,6 +34,15 @@ class DevPasskeyGateway implements PasskeyGateway {
   int creates = 0;
   int gets = 0;
 
+  /// Canonical unpadded base64url `userHandle` of the most recently created
+  /// credential (for tests switching between multiple accounts on one phone).
+  String? lastCreatedUserHandle;
+
+  /// When set, discoverable [get] calls pick the stored credential whose
+  /// `userHandle` bytes match this base64url string (instead of the most
+  /// recently created one).
+  String? preferredUserHandle;
+
   @override
   Future<Map<String, dynamic>> create(Map<String, dynamic> options) async {
     creates++;
@@ -79,6 +88,7 @@ class DevPasskeyGateway implements PasskeyGateway {
       ),
     ];
     await _saveAll(updated);
+    lastCreatedUserHandle = _b64u(userHandle);
 
     final cd = _clientData('webauthn.create', req.challenge);
     final att = cbor.encode(CborMap({
@@ -112,7 +122,18 @@ class DevPasskeyGateway implements PasskeyGateway {
     if (matches.isEmpty) {
       throw PasskeyException(PasskeyFailure.noCredentials);
     }
-    final chosen = matches.last;
+    final _StoredCredential chosen;
+    final preferred = preferredUserHandle;
+    if (preferred != null && (allow == null || allow.isEmpty)) {
+      final wanted = _b64uDecode(preferred);
+      final hit = matches.where((c) => _bytesEqual(c.userHandle, wanted));
+      if (hit.isEmpty) {
+        throw PasskeyException(PasskeyFailure.noCredentials);
+      }
+      chosen = hit.last;
+    } else {
+      chosen = matches.last;
+    }
 
     final curve = ECCurve_secp256r1();
     final priv = ECPrivateKey(_bytesToBigInt(chosen.privateScalar), curve);

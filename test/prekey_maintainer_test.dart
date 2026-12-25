@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:messenger/api/api_client.dart';
 import 'package:messenger/crypto/device_keys.dart';
 import 'package:messenger/crypto/prekey_maintainer.dart';
@@ -24,7 +26,7 @@ void main() {
       PrekeyMaintainer(
         api: api,
         store: bob.store,
-        keys: DeviceKeyStore(bob.kv),
+        keys: DeviceKeyStore(bob.kv, bob.userId),
         policy: policy,
         clock: () => now,
       );
@@ -34,7 +36,7 @@ void main() {
     bob = Party('bob', 'dev-bob', tmp.path);
     await bob.init();
     server = FakeKeyServer(bob.keys);
-    api = server.api();
+    api = server.api(userId: bob.userId, deviceId: bob.deviceId);
     now = DateTime.now();
   });
 
@@ -136,7 +138,7 @@ void main() {
     expect(keyIds(server.publishes.last, 'pq_one_time_prekeys').first, 192);
     expect(await bob.store.nextKeyIds(), (prekey: 281, kyber: 282, signed: 2));
     // Secure storage got the same high-water marks before publishing.
-    final active = (await DeviceKeyStore(bob.kv).active())!;
+    final active = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
     expect((active.nextPrekeyId, active.nextKyberPrekeyId), (281, 282));
   });
 
@@ -188,7 +190,7 @@ void main() {
     expect(await ids('kyber_prekeys', 'is_last_resort = 1 AND retired_at IS NULL'), {102});
     expect(await ids('kyber_prekeys', 'is_last_resort = 1 AND retired_at IS NOT NULL'), {101});
     // Secure storage: the new keys are current, the old ones kept as previous.
-    final active = (await DeviceKeyStore(bob.kv).active())!;
+    final active = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
     expect(active.signedPrekey.id, 2);
     expect(active.previousSignedPrekey!.id, 1);
     expect(active.kyberLastResort.id, 102);
@@ -316,14 +318,43 @@ void main() {
     expect(await bob.store.pendingKeyUpload(), isNotNull);
 
     var lost = 0;
+    final revokedApi = ApiClient(
+      baseUrl: 'https://api.example.test',
+      httpClient: MockClient((_) async => http.Response(
+          '{"error":{"code":"session_revoked","message":"revoked"}}', 401)),
+      onTokens: (_) async {},
+    )..restore(SessionTokens(
+        accessToken: 'tok',
+        accessExpiresAt: DateTime.now().add(const Duration(hours: 1)),
+        refreshToken: 'ref',
+        refreshExpiresAt: DateTime.now().add(const Duration(days: 30)),
+        userId: bob.userId,
+        deviceId: bob.deviceId,
+      ));
     final m2 = PrekeyMaintainer(
-      api: ApiClient(baseUrl: 'https://api.example.test', onTokens: (_) async {}),
+      api: revokedApi,
       store: bob.store,
-      keys: DeviceKeyStore(bob.kv),
+      keys: DeviceKeyStore(bob.kv, bob.userId),
       onSessionLost: () async => lost++,
     );
-    await m2.refresh(); // no session at all: unauthorized
+    await m2.refresh();
     expect(lost, 1);
+    expect(await bob.store.pendingKeyUpload(), isNotNull);
+
+    // When signed out (no session), scoped requests fail locally without
+    // firing onSessionLost or dropping the pending batch.
+    var lostSignedOut = 0;
+    final signedOutApi =
+        ApiClient(baseUrl: 'https://api.example.test', onTokens: (_) async {});
+    final m3 = PrekeyMaintainer(
+      api: signedOutApi,
+      store: bob.store,
+      keys: DeviceKeyStore(bob.kv, bob.userId),
+      onSessionLost: () async => lostSignedOut++,
+    );
+    await m3.refresh();
+    expect(lostSignedOut, 0);
+    expect(m3.lastError, isA<SessionReplacedException>());
     expect(await bob.store.pendingKeyUpload(), isNotNull);
   });
 

@@ -758,10 +758,10 @@ void main() {
         'DeviceConflictScreen shows suspended message on fresh passkey login',
         (tester) async {
       final kv = MemoryStore();
+      final uid = _uuid.v4();
       // Pre-generate pending keys so replaceDevice() does not spin while
       // generating 100 Kyber prekeys during FakeAsync pumpAndSettle.
-      await tester.runAsync(() => DeviceKeyStore(kv).pendingOrGenerate());
-      final uid = _uuid.v4();
+      await tester.runAsync(() => DeviceKeyStore(kv, uid).pendingOrGenerate());
       final session = _session(uid, _uuid.v4());
       await AuthStore(kv).saveSession(session);
       final api = _apiWith(

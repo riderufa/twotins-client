@@ -54,6 +54,7 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
   final dbDir = ref.read(dbDirectoryProvider);
   final messengerShutdown = ref.read(messengerShutdownProvider);
   final initDone = Completer<void>();
+  var disposed = false;
   AppDb? openedDb;
   ChatRepository? openedRepo;
   Messenger? openedMessenger;
@@ -69,11 +70,11 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
       // an in-progress open never races with account deletion wiping files.
       await initDone.future;
       openedForeground?.dispose();
+      await openedEvents?.stop();
       await openedPush?.stop();
       openedMessenger?.dispose();
       // A key run in progress finishes its step before the database closes.
       await openedPrekeys?.dispose();
-      await openedEvents?.stop();
       await openedRepo?.dispose();
       await openedDb?.close();
     }();
@@ -86,48 +87,81 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
   Future<void> Function()? unregisterPush;
 
   ref.onDispose(() {
+    disposed = true;
+    openedForeground?.dispose();
     if (unregisterPush != null) signOutHook.clear(unregisterPush);
     messengerShutdown.clear(shutdown);
     final work = shutdown();
+    messengerShutdown.trackClosing(userId, work);
     onSync?.call('dispose', work);
     unawaited(work);
   });
 
   try {
+    // Wait for any previous messenger of this same account to close its
+    // database before reopening it (e.g. A -> sign out -> immediately A).
+    await messengerShutdown.waitForClose(userId);
+    if (disposed) {
+      initDone.complete();
+      return null;
+    }
+
     final db = openedDb = await AppDb.open(
       userId: userId,
       secrets: ref.read(keyValueStoreProvider),
       opener: ref.read(dbOpenerProvider),
       directory: dbDir,
     );
+    if (disposed) {
+      initDone.complete();
+      return null;
+    }
     final attachmentStorage = await AttachmentStorage.open(
       userId: userId,
       baseDirectory: dbDir,
       cacheDirectory: dbDir == null ? null : '$dbDir/cache',
     );
-    final store = await SignalStore.open(
-        db.db, deviceId, ref.read(deviceKeyStoreProvider));
+    if (disposed) {
+      initDone.complete();
+      return null;
+    }
+    final keyStore = ref.read(deviceKeyStoreProvider(userId));
+    final store = await SignalStore.open(db.db, deviceId, keyStore);
+    if (disposed) {
+      initDone.complete();
+      return null;
+    }
     final repo = openedRepo = ChatRepository(db.db);
     final auth = ref.read(authProvider.notifier);
+    final rootApi = ref.read(apiClientProvider);
+    final accountApi = rootApi.forAccount(userId);
+    Future<void> onAccountSessionLost() {
+      if (disposed) return Future<void>.value();
+      return auth.onSessionLost(expectedUserId: userId);
+    }
     final settings = ref.read(settingsStoreProvider);
     final readReceipts = await settings.readReceiptsEnabled(userId);
+    if (disposed) {
+      initDone.complete();
+      return null;
+    }
     final policy = ref.read(prekeyPolicyProvider);
     final prekeys = openedPrekeys = PrekeyMaintainer(
-      api: ref.read(apiClientProvider),
+      api: accountApi,
       store: store,
-      keys: ref.read(deviceKeyStoreProvider),
+      keys: keyStore,
       policy: policy,
-      onSessionLost: auth.onSessionLost,
+      onSessionLost: onAccountSessionLost,
     );
     final messenger = openedMessenger = Messenger(
-      api: ref.read(apiClientProvider),
+      api: accountApi,
       repo: repo,
       store: store,
       userId: userId,
       deviceId: deviceId,
       readReceiptsEnabled: readReceipts,
       onReadReceiptsChanged: (v) => settings.setReadReceiptsEnabled(userId, v),
-      onSessionLost: auth.onSessionLost,
+      onSessionLost: onAccountSessionLost,
       prekeys: prekeys,
       attachmentStorage: attachmentStorage,
     );
@@ -136,16 +170,17 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
     final pushGateway = ref.read(pushGatewayProvider);
     final isIosPush = pushGateway is PlatformPushGateway;
     final push = openedPush = PushManager(
-      api: ref.read(apiClientProvider),
+      api: accountApi,
       gateway: pushGateway,
       onInboxSignal: () async {
+        if (disposed) return;
         try {
           await messenger.fetchInbox();
         } on Object {
           // Offline or transient error.
         }
       },
-      onSessionLost: auth.onSessionLost,
+      onSessionLost: onAccountSessionLost,
       wasPermissionAsked: isIosPush
           ? settings.iosPushPermissionAsked
           : settings.pushPermissionAsked,
@@ -159,33 +194,35 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
     // On start and on every (re)connect: also replenish / rotate prekeys, in
     // the background (a pending batch from an earlier run is published first).
     Future<void> catchUp() {
+      if (disposed) return Future<void>.value();
       final work = () async {
+        if (disposed) return;
         final pushReg = push.ensureRegistered().catchError((Object _) {});
         final keyRefresh = prekeys.refresh().catchError((Object _) {});
         final previewClear =
             messenger.clearExpiredPreviewCache().catchError((Object _) {});
         try {
-          await messenger.syncBlocks();
+          if (!disposed) await messenger.syncBlocks();
         } on Object {
           // Offline or transient error.
         }
         try {
-          await messenger.syncContacts();
+          if (!disposed) await messenger.syncContacts();
         } on Object {
           // Offline or transient error.
         }
         try {
-          await messenger.syncGroups();
-          await messenger.syncGroupInvites();
+          if (!disposed) await messenger.syncGroups();
+          if (!disposed) await messenger.syncGroupInvites();
         } on Object {
           // Offline or transient error.
         }
         try {
-          await messenger.fetchInbox();
-          await messenger.flushOutbox();
+          if (!disposed) await messenger.fetchInbox();
+          if (!disposed) await messenger.flushOutbox();
           // Contacts were re-read: messages held for lack of a device are queued
           // again (and sent). Nothing newer is queued while they are held.
-          await messenger.retryHeld();
+          if (!disposed) await messenger.retryHeld();
         } on Object {
           // Offline or a transient error: the next signal or reconnect retries.
         }
@@ -200,12 +237,13 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
     EventChannel? events;
     if (ref.read(liveEventsProvider)) {
       events = openedEvents = EventChannel(
-        api: ref.read(apiClientProvider),
+        api: accountApi,
         connect: ref.read(socketConnectorProvider),
         createTimer: ref.read(reconnectTimerProvider),
         onConnected: catchUp,
-        onSessionRevoked: auth.onSessionLost,
+        onSessionRevoked: onAccountSessionLost,
         onEvent: (type, data) async {
+          if (disposed) return;
           switch (type) {
             case 'inbox':
               await messenger.fetchInbox();
@@ -232,11 +270,13 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
       keyCheckEvery: policy.checkEvery,
       createTimer: ref.read(periodicTimerProvider),
       onKeyTimer: () {
+        if (disposed) return;
         final work = prekeys.refresh();
         onSync?.call('keyTimer', work);
         unawaited(work);
       },
       onResumed: () {
+        if (disposed) return;
         // A new connection runs catchUp, which covers the rest.
         if (events?.reconnectNow() ?? false) return;
         final work = Future.wait<void>([
@@ -257,7 +297,7 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
     initDone.complete();
     return messenger;
   } on Object {
-    initDone.complete();
+    if (!initDone.isCompleted) initDone.complete();
     rethrow;
   }
 }, retry: (_, _) => null);

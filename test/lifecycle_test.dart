@@ -298,7 +298,7 @@ void main() {
         userId: 'u1',
         deviceId: 'd1',
       ));
-      final keys = DeviceKeyStore(kv);
+      final keys = DeviceKeyStore(kv, 'u1');
       await keys.activate(await keys.pendingOrGenerate());
 
       final client = MockClient((req) async {

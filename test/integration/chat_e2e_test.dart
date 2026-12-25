@@ -30,7 +30,8 @@ void main() {
     // (start, reconnect, each PreKey message she receives), so the chat below
     // runs across rotations and Bob's new phone starts its session on
     // rotated keys.
-    final alice = Phone(DevPasskeyGateway(origin: e2eOrigin),
+    final alicePasskey = DevPasskeyGateway(origin: e2eOrigin);
+    final alice = Phone(alicePasskey,
         live: true, prekeyPolicy: const PrekeyPolicy(rotateEvery: Duration.zero));
     final bobPush = _TestPushGateway(const PushToken('fcm', 'e2e-bob-fcm-1'));
     addTearDown(bobPush.close);
@@ -39,6 +40,7 @@ void main() {
     addTearDown(alice.dispose);
     addTearDown(bob.dispose);
     await alice.signUp(uniqueEmail('alice'), 'Алиса');
+    final aliceHandle = alicePasskey.lastCreatedUserHandle!;
     await bob.signUp(uniqueEmail('bob'), 'Боб');
     final mA = await alice.messenger();
     var mB = await bob.messenger();
@@ -531,9 +533,87 @@ void main() {
     final r2 = await mB2.submitReport(submission);
     expect(r2.reportId, r1.reportId);
 
+    // ---- per-account storage on one phone: Alice signs out, Dave registers
+    // on the same phone, Bob writes to both; returning to Alice (and back to
+    // Dave) binds the same device and keys with no key-change warning and
+    // delivers undelivered messages.
+    final aliceId = alice.userId;
+    final aliceDeviceBefore = alice.state.deviceId!;
+    await alice.auth.signOut();
+    await alice.waitFor(AuthStage.signedOut);
+
+    // Dave registers on the same physical phone (same kv, dir, passkey store).
+    await alice.signUp(uniqueEmail('dave'), 'Дэйв');
+    final daveHandle = alicePasskey.lastCreatedUserHandle!;
+    final daveId = alice.userId;
+    final daveDeviceId = alice.state.deviceId!;
+    expect(daveId, isNot(aliceId));
+    expect(daveDeviceId, isNot(aliceDeviceBefore));
+    final mD = await alice.messenger();
+
+    final daveInvite = await mD.createInvite();
+    await mB2.redeemInvite(daveInvite.token);
+    await _eventually(() async => (await mD.repo.contact(bob2.userId)) != null);
+
+    // While Dave is signed in on the phone, Bob writes to both Alice and Dave.
+    final whileAwayForAlice =
+        await mB2.sendText(aliceId, 'пока ты выходила');
+    await mB2.flushOutbox();
+    final forDave1 = await mB2.sendText(daveId, 'привет дэйв');
+    await mB2.flushOutbox();
+    final gotDave1 =
+        await alice.waitForMessage(bob2.userId, (m) => m.id == forDave1);
+    expect(gotDave1.body, 'привет дэйв');
+
+    // Dave signs out; Bob sends another message to Dave.
+    await alice.auth.signOut();
+    await alice.waitFor(AuthStage.signedOut);
+    final forDave2 = await mB2.sendText(daveId, 'ждёт дэйва');
+    await mB2.flushOutbox();
+
+    // Alice signs back in on the same phone -> straight to ready, same device,
+    // receives Bob's message, history intact, no key-change warning for Bob.
+    alicePasskey.preferredUserHandle = aliceHandle;
+    await alice.auth.signIn();
+    await alice.waitFor(AuthStage.ready);
+    expect(alice.userId, aliceId);
+    expect(alice.state.deviceId, aliceDeviceBefore);
+    final mA2 = await alice.messenger();
+    final gotAliceAway = await alice.waitForMessage(
+        bob2.userId, (m) => m.id == whileAwayForAlice);
+    expect(gotAliceAway.body, 'пока ты выходила');
+    expect((await mA2.repo.message(afterUnblockId))?.body,
+        'после разблокировки');
+    // Alice replies to Bob; Bob decrypts cleanly with no key-change warning.
+    final aliceBackReply = await mA2.sendText(bob2.userId, 'я вернулась');
+    await mA2.flushOutbox();
+    expect(await mB2.fetchInbox(), 1);
+    expect((await mB2.repo.message(aliceBackReply))?.body, 'я вернулась');
+    expect((await mB2.repo.contact(aliceId))!.needsConfirmation, isFalse);
+
+    // Switch to Dave again -> straight to ready, same device, receives forDave2.
+    await alice.auth.signOut();
+    await alice.waitFor(AuthStage.signedOut);
+    alicePasskey.preferredUserHandle = daveHandle;
+    await alice.auth.signIn();
+    await alice.waitFor(AuthStage.ready);
+    expect(alice.userId, daveId);
+    expect(alice.state.deviceId, daveDeviceId);
+    final gotDave2 =
+        await alice.waitForMessage(bob2.userId, (m) => m.id == forDave2);
+    expect(gotDave2.body, 'ждёт дэйва');
+    expect((await mB2.repo.contact(daveId))!.needsConfirmation, isFalse);
+
+    // Return to Alice so the account deletion check below deletes Alice while
+    // verifying Dave's per-account storage on the same phone stays intact.
+    await alice.auth.signOut();
+    await alice.waitFor(AuthStage.signedOut);
+    alicePasskey.preferredUserHandle = aliceHandle;
+    await alice.auth.signIn();
+    await alice.waitFor(AuthStage.ready);
+
     // ---- account deletion: Alice deletes her account, Bob receives
     // account_deleted, keeps history, and sending to Alice is closed.
-    final aliceId = alice.userId;
     expect(await alice.auth.deleteAccount(), isTrue);
     expect(alice.state.stage, AuthStage.signedOut);
     expect(alice.state.signedOutReason, SignedOutReason.accountDeleted);
@@ -542,7 +622,17 @@ void main() {
       isFalse,
     );
     expect(await alice.kv.read('db.key.$aliceId'), isNull);
+    expect(await alice.kv.read('auth.device.$aliceId'), isNull);
+    expect(await alice.kv.read('e2ee.keys.active.$aliceId'), isNull);
     expect(await alice.kv.read('auth.pending_deletion'), isNull);
+    // Dave's per-account data on the same phone is untouched.
+    expect(
+      File('${alice.dir.path}/messenger_$daveId.db').existsSync(),
+      isTrue,
+    );
+    expect(await alice.kv.read('db.key.$daveId'), isNotNull);
+    expect(await alice.kv.read('auth.device.$daveId'), isNotNull);
+    expect(await alice.kv.read('e2ee.keys.active.$daveId'), isNotNull);
 
     await mB2.fetchInbox();
     final deletedAlice = (await mB2.repo.contact(aliceId))!;

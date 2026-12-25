@@ -62,13 +62,14 @@ class PrekeyPolicy {
 /// and a call during a run makes the run repeat once it is done.
 class PrekeyMaintainer {
   PrekeyMaintainer({
-    required this.api,
+    required ApiClient api,
     required this.store,
     required this.keys,
     this.policy = const PrekeyPolicy(),
     this.onSessionLost,
     DateTime Function()? clock,
-  }) : _now = clock ?? DateTime.now;
+  })  : api = api.forAccount(keys.userId),
+        _now = clock ?? DateTime.now;
 
   final ApiClient api;
   final SignalStore store;

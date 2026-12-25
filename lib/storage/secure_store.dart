@@ -1,8 +1,60 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/api_client.dart';
+
+/// Legacy shared secure-storage keys from builds before per-account storage.
+/// Removed best-effort on launch so stale private keys do not linger on disk.
+const legacySharedStorageKeys = [
+  'auth.device',
+  'e2ee.keys.active',
+  'e2ee.keys.pending',
+];
+
+/// Deletes legacy shared secure-storage entries best-effort. A failure on one
+/// key does not block deleting the others or starting the app and is retried on
+/// the next launch.
+Future<void> deleteLegacySharedKeys(KeyValueStore kv) async {
+  for (final key in legacySharedStorageKeys) {
+    try {
+      await kv.write(key, null);
+    } on Object catch (e, st) {
+      if (kDebugMode) {
+        debugPrint('deleteLegacySharedKeys($key) failed: $e\n$st');
+      }
+    }
+  }
+}
+
+/// Decodes a WebAuthn `userHandle` / `user.id` string (base64url or standard
+/// base64, with or without `=` padding) into raw bytes, or returns `null` if
+/// missing, empty, or malformed.
+Uint8List? decodeUserHandleBytes(Object? raw) {
+  if (raw is! String) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final normalized = trimmed.replaceAll('+', '-').replaceAll('/', '_');
+  final pad = (4 - normalized.length % 4) % 4;
+  try {
+    final bytes =
+        base64Url.decode(normalized.padRight(normalized.length + pad, '='));
+    return bytes.isEmpty ? null : bytes;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Canonical unpadded base64url representation of a WebAuthn `userHandle`'s raw
+/// bytes, so handles encoded with different padding or alphabets match iff
+/// their underlying bytes are equal.
+String? canonicalUserHandle(Object? raw) {
+  final bytes = decodeUserHandleBytes(raw);
+  if (bytes == null) return null;
+  return base64Url.encode(bytes).replaceAll('=', '');
+}
 
 /// Key-value storage for secrets. Production: Keychain / Android Keystore.
 abstract class KeyValueStore {
@@ -123,8 +175,10 @@ class AuthStore {
   final KeyValueStore _kv;
 
   static const _session = 'auth.session';
-  static const _device = 'auth.device';
   static const _pendingDeletion = 'auth.pending_deletion';
+  static const _passkeyHandles = 'auth.passkey_handles';
+
+  static String deviceKey(String userId) => 'auth.device.$userId';
 
   Future<SessionTokens?> loadSession() async {
     final s = await _kv.read(_session);
@@ -139,23 +193,105 @@ class AuthStore {
   Future<void> saveSession(SessionTokens? t) =>
       _kv.write(_session, t == null ? null : jsonEncode(t.toJson()));
 
-  Future<DeviceCredentials?> loadDevice() async {
-    final s = await _kv.read(_device);
+  Future<DeviceCredentials?> loadDevice(String userId) async {
+    if (userId.isEmpty) {
+      throw ArgumentError.value(userId, 'userId', 'must not be empty');
+    }
+    final s = await _kv.read(deviceKey(userId));
     if (s == null) return null;
-    final j = jsonDecode(s) as Map<String, dynamic>;
-    return DeviceCredentials(j['user_id'] as String, j['device_id'] as String,
-        j['device_secret'] as String);
+    try {
+      final j = jsonDecode(s) as Map<String, dynamic>;
+      final storedUserId = j['user_id'] as String?;
+      final deviceId = j['device_id'] as String?;
+      final deviceSecret = j['device_secret'] as String?;
+      if (storedUserId != userId ||
+          deviceId == null ||
+          deviceId.isEmpty ||
+          deviceSecret == null ||
+          deviceSecret.isEmpty) {
+        return null;
+      }
+      return DeviceCredentials(storedUserId!, deviceId, deviceSecret);
+    } on Object {
+      return null;
+    }
   }
 
-  Future<void> saveDevice(DeviceCredentials? d) => _kv.write(
-      _device,
-      d == null
-          ? null
-          : jsonEncode({
-              'user_id': d.userId,
-              'device_id': d.deviceId,
-              'device_secret': d.deviceSecret,
-            }));
+  Future<void> saveDevice(DeviceCredentials d) {
+    if (d.userId.isEmpty) {
+      throw ArgumentError.value(d.userId, 'userId', 'must not be empty');
+    }
+    return _kv.write(
+      deviceKey(d.userId),
+      jsonEncode({
+        'user_id': d.userId,
+        'device_id': d.deviceId,
+        'device_secret': d.deviceSecret,
+      }),
+    );
+  }
+
+  Future<void> clearDevice(String userId) {
+    if (userId.isEmpty) {
+      throw ArgumentError.value(userId, 'userId', 'must not be empty');
+    }
+    return _kv.write(deviceKey(userId), null);
+  }
+
+  Future<Map<String, String>> _loadPasskeyHandles() async {
+    final s = await _kv.read(_passkeyHandles);
+    if (s == null) return <String, String>{};
+    try {
+      final decoded = jsonDecode(s);
+      if (decoded is! Map) return <String, String>{};
+      final out = <String, String>{};
+      for (final entry in decoded.entries) {
+        final k = canonicalUserHandle(entry.key);
+        final v = entry.value;
+        if (k != null && v is String && v.isNotEmpty) {
+          out[k] = v;
+        }
+      }
+      return out;
+    } on Object {
+      return <String, String>{};
+    }
+  }
+
+  Future<void> _savePasskeyHandles(Map<String, String> map) =>
+      _kv.write(_passkeyHandles, map.isEmpty ? null : jsonEncode(map));
+
+  /// Remembers that a passkey with WebAuthn `userHandle` [rawHandle] belongs
+  /// to [userId]. Handles are normalized by decoded bytes so base64url /
+  /// padding differences still match.
+  Future<void> savePasskeyHandle(Object? rawHandle, String userId) async {
+    final canonical = canonicalUserHandle(rawHandle);
+    if (canonical == null || userId.isEmpty) return;
+    final map = await _loadPasskeyHandles();
+    if (map[canonical] == userId) return;
+    map[canonical] = userId;
+    await _savePasskeyHandles(map);
+  }
+
+  /// Looks up the `user_id` previously recorded for WebAuthn `userHandle`
+  /// [rawHandle] (comparing raw bytes), or `null` if unknown.
+  Future<String?> findUserIdByPasskeyHandle(Object? rawHandle) async {
+    final canonical = canonicalUserHandle(rawHandle);
+    if (canonical == null) return null;
+    final map = await _loadPasskeyHandles();
+    return map[canonical];
+  }
+
+  /// Removes all remembered `userHandle` mappings belonging to [userId].
+  Future<void> clearPasskeyHandles(String userId) async {
+    if (userId.isEmpty) return;
+    final map = await _loadPasskeyHandles();
+    final before = map.length;
+    map.removeWhere((_, uid) => uid == userId);
+    if (map.length != before) {
+      await _savePasskeyHandles(map);
+    }
+  }
 
   Future<PendingDeletion?> loadPendingDeletion() async {
     final s = await _kv.read(_pendingDeletion);
