@@ -92,8 +92,9 @@ class FakeKeyServer {
     if (b['batch_id'] != null && b['batch_id'] == lastBatch) return _json(counts);
     List<Map<String, dynamic>> list(String k) =>
         (b[k] as List? ?? const []).cast<Map<String, dynamic>>();
-    final newEc = {...ec};
-    final newKem = {...kem};
+    final replace = b['replace_one_time'] == true;
+    final newEc = replace ? <int, Map<String, dynamic>>{} : {...ec};
+    final newKem = replace ? <int, Map<String, dynamic>>{} : {...kem};
     for (final k in list('one_time_prekeys')) {
       newEc.putIfAbsent(k['key_id'] as int, () => k);
     }

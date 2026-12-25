@@ -131,10 +131,11 @@ class Phone {
   }
 
   /// Closes the "app" and starts it again with the same storage.
-  Future<void> restart() async {
+  Future<void> restart({void Function()? beforeBoot}) async {
     container.dispose();
     // Let the disposed messenger close its database.
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    beforeBoot?.call();
     _boot();
     await waitFor(AuthStage.ready);
   }

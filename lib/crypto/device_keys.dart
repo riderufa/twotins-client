@@ -52,6 +52,8 @@ class DeviceKeyStore {
 
   Future<DeviceKeyMaterial?> active() async => _load(_activeKey);
 
+  Future<DeviceKeyMaterial?> pending() async => _load(_pendingKey);
+
   Future<DeviceKeyMaterial> pendingOrGenerate() async {
     final existing = await _load(_pendingKey);
     if (existing != null) return existing;

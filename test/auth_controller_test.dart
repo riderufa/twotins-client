@@ -323,4 +323,193 @@ void main() {
     await waitFor(c, AuthStage.ready);
     expect(server.requests, isEmpty);
   });
+
+  group('device binding consistency (Ф-24)', () {
+    test('session change between saveDevice and activate still activates keys',
+        () async {
+      final hooked = _HookedStore(kv);
+      late ProviderContainer c;
+      hooked.onWrite = (key, value) async {
+        if (key == AuthStore.deviceKey('u1') && value != null) {
+          // Simulate another session taking over right after saveDevice.
+          await c.read(apiClientProvider).setSession(SessionTokens(
+                accessToken: 'other-access',
+                accessExpiresAt: DateTime.utc(2030),
+                refreshToken: 'other-refresh',
+                refreshExpiresAt: DateTime.utc(2030),
+                userId: 'u2',
+                deviceId: 'd-u2',
+              ));
+        }
+      };
+      c = ProviderContainer(overrides: [
+        keyValueStoreProvider.overrideWithValue(hooked),
+        httpClientProvider.overrideWithValue(server.client),
+        passkeyGatewayProvider.overrideWithValue(passkeys),
+      ]);
+      addTearDown(c.dispose);
+      await waitFor(c, AuthStage.signedOut);
+
+      await c.read(authProvider.notifier).signIn();
+
+      final device = await AuthStore(kv).loadDevice('u1');
+      expect(device, isNotNull);
+      expect(device!.deviceId, 'd-new');
+      expect(device.identityKey, isNotNull);
+
+      final active = await DeviceKeyStore(kv, 'u1').active();
+      expect(active, isNotNull);
+      expect(base64Encode(active!.identityPublicKey), device.identityKey);
+      expect(await DeviceKeyStore(kv, 'u1').pending(), isNull);
+      // Session check after activate kept the controller from overwriting state
+      // with the stale u1 session.
+      expect(c.read(authProvider).stage, isNot(AuthStage.ready));
+    });
+
+    test('crash between saveDevice and activate: activates pending in place',
+        () async {
+      final keys = DeviceKeyStore(kv, 'u1');
+      // Old active keys from an earlier device are still on the phone.
+      final oldKeys = await keys.pendingOrGenerate();
+      await keys.activate(oldKeys);
+      // New keys were registered and saved in DeviceCredentials, then app
+      // crashed before activate(newKeys).
+      final newKeys = await keys.pendingOrGenerate();
+      expect(
+        base64Encode(newKeys.identityPublicKey),
+        isNot(base64Encode(oldKeys.identityPublicKey)),
+      );
+      final newIdentity = base64Encode(newKeys.identityPublicKey);
+      await AuthStore(kv).saveDevice(DeviceCredentials(
+        'u1',
+        'd-new',
+        'secret-new',
+        identityKey: newIdentity,
+      ));
+      await AuthStore(kv).saveSession(SessionTokens(
+        accessToken: 'a',
+        accessExpiresAt: DateTime.utc(2030),
+        refreshToken: 'r',
+        refreshExpiresAt: DateTime.utc(2030),
+        userId: 'u1',
+        deviceId: 'd-new',
+      ));
+
+      final c = makeContainer();
+      final s = await waitFor(c, AuthStage.ready);
+      expect(s.deviceId, 'd-new');
+      expect(server.requests, isEmpty);
+      final active = await keys.active();
+      expect(base64Encode(active!.identityPublicKey), newIdentity);
+      expect(await keys.pending(), isNull);
+    });
+
+    test('mismatching identityKey in neither active nor pending is not bound',
+        () async {
+      server.accountHasOtherDevice = true;
+      final keys = DeviceKeyStore(kv, 'u1');
+      final staleKeys = await keys.pendingOrGenerate();
+      await keys.activate(staleKeys);
+      final otherKeys = await DeviceKeyMaterial.generate();
+      await AuthStore(kv).saveDevice(DeviceCredentials(
+        'u1',
+        'd-other',
+        'secret-other',
+        identityKey: base64Encode(otherKeys.identityPublicKey),
+      ));
+      await AuthStore(kv).saveSession(SessionTokens(
+        accessToken: 'a',
+        accessExpiresAt: DateTime.utc(2030),
+        refreshToken: 'r',
+        refreshExpiresAt: DateTime.utc(2030),
+        userId: 'u1',
+        deviceId: 'd-other',
+      ));
+
+      final c = makeContainer();
+      await waitFor(c, AuthStage.deviceConflict);
+      expect(server.bodies('/v1/devices'), hasLength(1));
+    });
+
+    test('stray pending keys do not invalidate a matching active binding',
+        () async {
+      final store = AuthStore(kv);
+      final keys = DeviceKeyStore(kv, 'u1');
+      final activeKeys = await keys.pendingOrGenerate();
+      await keys.activate(activeKeys);
+      await store.saveDevice(DeviceCredentials(
+        'u1',
+        'd-same',
+        'secret-same',
+        identityKey: base64Encode(activeKeys.identityPublicKey),
+      ));
+      await store.savePasskeyHandle('dTEtaGFuZGxl', 'u1');
+      // Stray pending keys left behind by an aborted sign-in with an unknown
+      // handle that reached the device conflict screen.
+      final strayPending = await keys.pendingOrGenerate();
+      expect(
+        base64Encode(strayPending.identityPublicKey),
+        isNot(base64Encode(activeKeys.identityPublicKey)),
+      );
+
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      await c.read(authProvider.notifier).signIn();
+
+      final s = await waitFor(c, AuthStage.ready);
+      expect(s.deviceId, 'd-same');
+      expect(server.bodies('/v1/devices'), isEmpty);
+      // Active keys remain untouched.
+      expect(
+        base64Encode((await keys.active())!.identityPublicKey),
+        base64Encode(activeKeys.identityPublicKey),
+      );
+    });
+
+    test('legacy device record without identityKey still counts as bound',
+        () async {
+      await kv.write(
+        AuthStore.deviceKey('u1'),
+        jsonEncode({
+          'user_id': 'u1',
+          'device_id': 'd1',
+          'device_secret': 'secret',
+        }),
+      );
+      final loaded = await AuthStore(kv).loadDevice('u1');
+      expect(loaded?.identityKey, isNull);
+      await AuthStore(kv).saveSession(SessionTokens(
+        accessToken: 'a',
+        accessExpiresAt: DateTime.utc(2030),
+        refreshToken: 'r',
+        refreshExpiresAt: DateTime.utc(2030),
+        userId: 'u1',
+        deviceId: 'd1',
+      ));
+      final keys = DeviceKeyStore(kv, 'u1');
+      await keys.activate(await keys.pendingOrGenerate());
+
+      final c = makeContainer();
+      await waitFor(c, AuthStage.ready);
+      expect(server.requests, isEmpty);
+    });
+  });
+}
+
+class _HookedStore implements KeyValueStore {
+  _HookedStore(this._inner);
+  final KeyValueStore _inner;
+  Future<void> Function(String key, String? value)? onWrite;
+
+  @override
+  Future<String?> read(String key) => _inner.read(key);
+
+  @override
+  Future<void> write(String key, String? value) async {
+    await _inner.write(key, value);
+    await onWrite?.call(key, value);
+  }
+
+  @override
+  Future<void> deleteAll() => _inner.deleteAll();
 }

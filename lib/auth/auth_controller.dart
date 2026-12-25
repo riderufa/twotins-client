@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -289,10 +290,31 @@ class AuthController extends Notifier<AuthState> {
   Future<bool> _isBoundHere(SessionTokens t) async {
     if (t.deviceId == null) return false;
     final device = await _store.loadDevice(t.userId);
-    return device != null &&
-        device.userId == t.userId &&
-        device.deviceId == t.deviceId &&
-        await _keysFor(t.userId).active() != null;
+    if (device == null ||
+        device.userId != t.userId ||
+        device.deviceId != t.deviceId) {
+      return false;
+    }
+    final keyStore = _keysFor(t.userId);
+    final active = await keyStore.active();
+    final expectedKey = device.identityKey;
+    if (expectedKey == null) {
+      // Legacy record without identity_key: keep previous behaviour so an
+      // app update does not force a device replacement.
+      return active != null;
+    }
+    if (active != null &&
+        base64Encode(active.identityPublicKey) == expectedKey) {
+      return true;
+    }
+    final pending = await keyStore.pending();
+    if (pending != null &&
+        base64Encode(pending.identityPublicKey) == expectedKey) {
+      // Crash between saveDevice and activate: finish activation in place.
+      await keyStore.activate(pending);
+      return true;
+    }
+    return false;
   }
 
   bool _isSameSession(String userId, String sessionId) {
@@ -421,10 +443,14 @@ class AuthController extends Notifier<AuthState> {
     if (!_isSameSession(userId, sessionId)) return;
     final deviceId = j['device_id'] as String;
     // The secret is returned once: store it before anything else, strictly
-    // under the explicit [userId].
-    await _store.saveDevice(
-        DeviceCredentials(userId, deviceId, j['device_secret'] as String));
-    if (!_isSameSession(userId, sessionId)) return;
+    // under the explicit [userId], and always follow with activate(keys) for
+    // the same explicit [userId] without bailing on session changes in between.
+    await _store.saveDevice(DeviceCredentials(
+      userId,
+      deviceId,
+      j['device_secret'] as String,
+      identityKey: base64Encode(keys.identityPublicKey),
+    ));
     await _keysFor(userId).activate(keys);
     final tokens = _api.tokens;
     if (tokens == null ||

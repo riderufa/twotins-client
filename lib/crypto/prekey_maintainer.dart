@@ -179,25 +179,30 @@ class PrekeyMaintainer {
     }
     if (_disposed) return;
 
+    final replaceOneTime = await store.needsOneTimePrekeyReplace();
     final count = await api.authGet('/v1/keys/count');
     final ec = count['one_time_prekeys'] as int? ?? 0;
     final kem = count['pq_one_time_prekeys'] as int? ?? 0;
     final rotatedAt = await store.keysRotatedAt();
     final now = _now();
     // Also when the stored time lies ahead (the clock was set back).
-    final rotate = rotatedAt == null ||
+    final rotate = replaceOneTime ||
+        rotatedAt == null ||
         rotatedAt.isAfter(now) ||
         !now.isBefore(rotatedAt.add(policy.rotateEvery));
-    final replenish = ec < policy.lowWater || kem < policy.lowWater;
+    final replenish =
+        replaceOneTime || ec < policy.lowWater || kem < policy.lowWater;
     if (!rotate && !replenish) return;
     final goal =
         policy.target < policy.serverMax ? policy.target : policy.serverMax;
-    int topUp(int have) => replenish && have < goal ? goal - have : 0;
+    int topUp(int have) =>
+        replaceOneTime ? goal : (replenish && have < goal ? goal - have : 0);
     if (_disposed) return;
     final upload = await store.prepareKeyUpload(
       ecCount: topUp(ec),
       kemCount: topUp(kem),
       rotate: rotate,
+      replaceOneTime: replaceOneTime,
       now: now,
     );
     await _publish(upload);
@@ -225,16 +230,24 @@ class PrekeyMaintainer {
           rethrow;
         }
       }
+      final replacing = batch['replace_one_time'] == true;
       if (attempt == 0) {
-        final count = await api.authGet('/v1/keys/count');
-        batch = await store.trimKeyUpload(batch,
-            maxEc: policy.serverMax - (count['one_time_prekeys'] as int? ?? 0),
-            maxKem:
-                policy.serverMax - (count['pq_one_time_prekeys'] as int? ?? 0));
+        if (replacing) {
+          // Old keys will be deleted on replacement, so room is the full limit.
+          batch = await store.trimKeyUpload(batch,
+              maxEc: policy.serverMax, maxKem: policy.serverMax);
+        } else {
+          final count = await api.authGet('/v1/keys/count');
+          batch = await store.trimKeyUpload(batch,
+              maxEc: policy.serverMax - (count['one_time_prekeys'] as int? ?? 0),
+              maxKem:
+                  policy.serverMax - (count['pq_one_time_prekeys'] as int? ?? 0));
+        }
       } else {
         batch = await store.trimKeyUpload(batch, maxEc: 0, maxKem: 0);
       }
-      if (batch['signed_prekey'] == null &&
+      if (!replacing &&
+          batch['signed_prekey'] == null &&
           batch['pq_last_resort_prekey'] == null &&
           (batch['one_time_prekeys'] as List).isEmpty &&
           (batch['pq_one_time_prekeys'] as List).isEmpty) {

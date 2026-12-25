@@ -65,6 +65,12 @@ class SignalStore {
   /// `POST /v1/keys/publish` (its request body as JSON, with `batch_id`).
   static const pendingKeyUploadKey = 'pending_key_upload';
 
+  /// `kv`: set on re-import (database lost while secure storage survived) so
+  /// the first publish replaces all one-time prekeys on the server
+  /// (`replace_one_time: true`). Cleared only after a 200 response to a batch
+  /// carrying `replace_one_time: true`.
+  static const replaceOneTimePrekeysKey = 'replace_one_time_prekeys';
+
   /// Key ids are u32 in libsignal; like Signal, they stay below 2^24 and
   /// wrap around to 1, skipping ids still in use.
   static const maxKeyId = 0xFFFFFF;
@@ -93,6 +99,13 @@ class SignalStore {
       if (m == null) {
         throw StateError('device keys are missing');
       }
+      // First import right after registration has all one-time keys in secure
+      // storage and no prior publish: the server holds those exact keys. Any
+      // later import (lost database) lacks the one-time private keys that the
+      // server may still hand out, so the first publish replaces them all.
+      final needsReplace = m.prekeys.isEmpty ||
+          m.kyberPrekeys.isEmpty ||
+          m.nextPrekeyId != null;
       await db.transaction((t) async {
         for (final table in _protocolTables) {
           await t.delete(table);
@@ -163,17 +176,24 @@ class SignalStore {
                 next([m.signedPrekey.id, if (prevSigned != null) prevSigned.id],
                     DeviceKeyStore.signedPrekeyId + 1));
         // Right after registration the server has exactly these keys: the
-        // next rotation is due one period from now. After a publish (a
-        // re-import) the server may hand out the current or the previous
-        // keys: rotate on the next run, so the server and this database agree
-        // again and the old keys get their retirement time.
-        await kv(keysRotatedAtKey,
-            m.nextSignedPrekeyId == null ? DateTime.now().millisecondsSinceEpoch : 0);
+        // next rotation is due one period from now. After a re-import the
+        // server may hand out older keys: rotate and replace one-time prekeys
+        // on the next run, so the server and this database agree again and the
+        // old signed keys get their retirement time.
+        if (needsReplace) {
+          await kv(replaceOneTimePrekeysKey, 1);
+        }
+        await kv(
+            keysRotatedAtKey,
+            needsReplace || m.nextSignedPrekeyId != null
+                ? 0
+                : DateTime.now().millisecondsSinceEpoch);
       });
-      // One-time private keys now live only in the database, where they are
-      // deleted as they get used.
-      await keys.dropActivePrekeys();
     }
+    // One-time private keys now live only in the database, where they are
+    // deleted as they get used. Run on every open so a crash between import
+    // and cleanup does not leave one-time private keys in secure storage.
+    await keys.dropActivePrekeys();
     final kv = {
       for (final r in await db.query('kv'))
         r['key'] as String: r['value'] as Uint8List,
@@ -330,6 +350,11 @@ class SignalStore {
     return v == null ? null : jsonDecode(utf8.decode(v)) as Map<String, dynamic>;
   }
 
+  /// Whether the next key publish must replace all one-time prekeys on the
+  /// server (`replace_one_time: true`), set after re-importing into a new DB.
+  Future<bool> needsOneTimePrekeyReplace() async =>
+      (await _kvRead(_db)).containsKey(replaceOneTimePrekeysKey);
+
   /// Allocates [count] ids from [next], wrapping from [maxKeyId] to 1 and
   /// skipping [taken]. Returns the ids and the next free id after them.
   static (List<int>, int) allocateKeyIds(int next, int count, Set<int> taken) {
@@ -374,6 +399,7 @@ class SignalStore {
     required int ecCount,
     required int kemCount,
     required bool rotate,
+    bool replaceOneTime = false,
     required DateTime now,
   }) async {
     final kv = await _kvRead(_db);
@@ -420,6 +446,7 @@ class SignalStore {
         };
     final upload = <String, dynamic>{
       'batch_id': _uuid.v4(),
+      if (replaceOneTime) 'replace_one_time': true,
       if (signed != null)
         'signed_prekey':
             pub(signed.id, keyTypeEc, signed.publicKey, signed.signature),
@@ -510,6 +537,9 @@ class SignalStore {
         if (cur != null &&
             (jsonDecode(utf8.decode(cur)) as Map)['batch_id'] == upload['batch_id']) {
           await _kvWrite(t, pendingKeyUploadKey, null);
+        }
+        if (upload['replace_one_time'] == true) {
+          await _kvWrite(t, replaceOneTimePrekeysKey, null);
         }
       });
 

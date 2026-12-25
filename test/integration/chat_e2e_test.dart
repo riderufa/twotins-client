@@ -647,6 +647,42 @@ void main() {
       throwsA(isA<SendBlocked>()
           .having((e) => e.reason, 'reason', 'account_deleted')),
     );
+
+    // ---- database loss with intact secure storage: Bob's DB file is
+    // deleted while his secure storage stays; on next start the client
+    // replaces all one-time prekeys on the real server, and Dave starting a
+    // fresh session decrypts on the first try.
+    alicePasskey.preferredUserHandle = daveHandle;
+    await alice.auth.signIn();
+    await alice.waitFor(AuthStage.ready);
+    final mDave = await alice.messenger();
+
+    final bob2UserId = bob2.userId;
+    await bob2.restart(beforeBoot: () {
+      for (final f in bob2.dir.listSync()) {
+        if (f.path.contains('messenger_$bob2UserId.db')) {
+          f.deleteSync(recursive: true);
+        }
+      }
+    });
+    final mB2Lost = await bob2.messenger();
+    await _eventually(() async =>
+        !(await mB2Lost.store.needsOneTimePrekeyReplace()) &&
+        (await mB2Lost.store.pendingKeyUpload()) == null);
+    final countAfterReplace = await bob2.api.authGet('/v1/keys/count');
+    expect(countAfterReplace['one_time_prekeys'], 100);
+    expect(countAfterReplace['pq_one_time_prekeys'], 100);
+
+    await mB2Lost.syncContacts();
+    // Force Dave to establish a brand new PQXDH session via /v1/keys/claim.
+    await mDave.repo.db.delete('sessions',
+        where: 'address = ?', whereArgs: ['${bob2.state.deviceId}.1']);
+    final afterLossId = await mDave.sendText(bob2.userId, 'после потери базы');
+    await mDave.flushOutbox();
+    expect((await mDave.repo.message(afterLossId))!.status, MessageStatus.sent);
+
+    expect(await mB2Lost.fetchInbox(), 1);
+    expect((await mB2Lost.repo.message(afterLossId))!.body, 'после потери базы');
   }, skip: skip, timeout: const Timeout(Duration(minutes: 3)));
 }
 
