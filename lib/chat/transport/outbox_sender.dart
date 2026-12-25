@@ -97,6 +97,9 @@ class OutboxSender {
             return;
           }
           pendingRetry = true;
+        } on SessionReplacedException catch (err) {
+          if (!err.hasSession) return;
+          pendingRetry = true;
         } on NetworkException {
           pendingRetry = true;
         } on Object catch (err, st) {
@@ -192,6 +195,9 @@ class OutboxSender {
               if (e2.isUpdateRequired) return _PassResult.stop;
               _scheduleRetry();
               return _PassResult.stop;
+            } on SessionReplacedException catch (e2) {
+              if (e2.hasSession) _scheduleRetry();
+              return _PassResult.stop;
             } on Object {
               // NetworkException, SendBlocked('stale_group_version'),
               // SignalProtocolException, DatabaseException, …: keep
@@ -224,6 +230,9 @@ class OutboxSender {
             _staleAttempts.remove(e.messageId);
             await repo.finishOutbox(e, MessageStatus.failed);
         }
+      } on SessionReplacedException catch (err) {
+        if (err.hasSession) _scheduleRetry();
+        return _PassResult.stop;
       } on NetworkException {
         _scheduleRetry();
         return _PassResult.stop;

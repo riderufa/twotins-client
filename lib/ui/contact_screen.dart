@@ -24,7 +24,9 @@ class ContactScreen extends ConsumerWidget {
         .watch(conversationProvider(Conversation.directId(peerUserId)))
         .value
         ?.contact;
-    final verified = contact != null && contact.isVerified && !contact.needsConfirmation;
+    final verified =
+        contact != null && contact.isVerified && !contact.needsConfirmation;
+    final isDeleted = contact?.isDeleted ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(s.contactInfo)),
       body: contact == null
@@ -32,28 +34,38 @@ class ContactScreen extends ConsumerWidget {
           : ListView(
               children: [
                 ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.person)),
+                  leading: CircleAvatar(
+                    child: Icon(
+                      isDeleted ? Icons.person_off_outlined : Icons.person,
+                    ),
+                  ),
                   title: Text(contact.displayName,
                       style: Theme.of(context).textTheme.titleLarge),
+                  subtitle: isDeleted ? Text(s.accountDeletedLabel) : null,
                 ),
-                ListTile(
-                  leading: Icon(
-                    verified ? Icons.verified_user : Icons.shield_outlined,
-                    color: verified
-                        ? Theme.of(context).colorScheme.primary
-                        : null,
+                if (!isDeleted) ...[
+                  ListTile(
+                    leading: Icon(
+                      verified ? Icons.verified_user : Icons.shield_outlined,
+                      color: verified
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                    title: Text(verified ? s.verified : s.notVerified),
                   ),
-                  title: Text(verified ? s.verified : s.notVerified),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.qr_code_2),
-                  title: Text(s.safetyNumber),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => SafetyNumberScreen(peerUserId: peerUserId),
-                  )),
-                ),
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.qr_code_2),
+                    title: Text(s.safetyNumber),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            SafetyNumberScreen(peerUserId: peerUserId),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
     );
@@ -228,9 +240,11 @@ class _SafetyNumberScreenState extends ConsumerState<SafetyNumberScreen> {
       appBar: AppBar(title: Text(s.safetyNumber)),
       body: c == null
           ? const Center(child: CircularProgressIndicator())
-          : number == null
-              ? Center(child: Text(s.noSafetyNumber))
-              : ListView(
+          : c.isDeleted
+              ? Center(child: Text(s.accountDeletedLabel))
+              : number == null
+                  ? Center(child: Text(s.noSafetyNumber))
+                  : ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
                     if (c.pendingKey != null)

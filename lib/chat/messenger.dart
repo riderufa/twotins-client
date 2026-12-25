@@ -145,6 +145,7 @@ class Messenger {
       handleDirect: incoming.handle,
       handleGroupEvent: groups.handleGroupEvent,
       handleGroupMessage: groups.handleGroupMessage,
+      handleAccountDeleted: _handleAccountDeleted,
       drainParked: groups.drainParkedGroupEnvelopes,
       drainDeferred: incoming.drainDeferred,
       drainPendingGroupMessages: groups.drainAllPendingGroupMessages,
@@ -210,6 +211,20 @@ class Messenger {
   }
 
   void _kickOutbox() => unawaited(flushOutbox().catchError((Object _) {}));
+
+  Future<void> _handleAccountDeleted(
+      Map<String, dynamic> env, ChatChanges changes) async {
+    final envelopeId = env['envelope_id'] as String;
+    final details = (env['account_deleted'] as Map?)?.cast<String, dynamic>();
+    final deletedUserId =
+        details?['user_id'] as String? ?? env['sender_user_id'] as String?;
+    await repo.write(into: changes, (w) async {
+      await repo.markSeen(w.t, envelopeId);
+      if (deletedUserId != null && deletedUserId.isNotEmpty) {
+        await repo.markContactDeleted(w, deletedUserId);
+      }
+    });
+  }
 
   /// Maximum number of conversations prepared concurrently in [_preparePending]
   /// so key claims and SKDM distributions do not burst and trigger `rate_limited`.
@@ -460,7 +475,7 @@ class Messenger {
       if (_disposed) return;
       try {
         final c = await contacts.get(peer);
-        if (c == null) continue;
+        if (c == null || c.isDeleted) continue;
         if (c.deviceId == null && !c.needsConfirmation) {
           await contacts.refresh(peer);
         }

@@ -1,4 +1,6 @@
 import '../api/api_client.dart';
+import '../auth/auth_controller.dart'
+    show AccountDeletionUnconfirmedException, WrongAccountPasskeyException;
 import '../auth/passkeys.dart';
 import '../chat/attachments/attachment_service.dart';
 import '../chat/domain/message_service.dart' show SendBlocked;
@@ -19,6 +21,8 @@ String? errorText(S s, Object e) {
       PasskeyFailure.other => s.errPasskeyOther,
     };
   }
+  if (e is WrongAccountPasskeyException) return s.errWrongAccountPasskey;
+  if (e is AccountDeletionUnconfirmedException) return s.errDeleteUnconfirmed;
   if (e is UnsupportedDbVersion) return s.errUnsupportedDbVersion;
   if (e is AttachmentCancelledException) return null;
   if (e is AttachmentTooLargeException) return s.errAttachmentTooLarge;
@@ -33,6 +37,7 @@ String? errorText(S s, Object e) {
       'group_not_member' => s.groupNotMemberNotice,
       'key_changed' => s.statusBlocked,
       'no_pq_keys' => s.statusNoPqKeys,
+      'account_deleted' => s.accountDeletedLabel,
       _ => s.errUnknown,
     };
   }
@@ -68,6 +73,7 @@ String? errorText(S s, Object e) {
       'quota_exceeded' => s.errQuotaExceeded,
       'attachment_expired' || 'attachment_not_found' => s.attachmentExpired,
       'attachment_not_ready' => s.errAttachmentNotReady,
+      'fresh_auth_required' => s.errFreshAuthRequired,
       'client_update_required' => s.updateRequiredBody,
       'session_revoked' ||
       'refresh_reused' ||

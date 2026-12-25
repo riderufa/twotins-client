@@ -76,6 +76,7 @@ class MessageService {
   Future<String> sendText(String peer, String text) => _serial(() async {
         var contact = await repo.contact(peer);
         if (contact == null) throw const SendBlocked('not_a_contact');
+        if (contact.isDeleted) throw const SendBlocked('account_deleted');
         final id = _uuid.v7();
         final msg = ChatMessage(
           id: id,
@@ -172,7 +173,7 @@ class MessageService {
         return const _PrepareStep.retry();
       }
       var contact = await repo.contact(peer);
-      if (contact == null) {
+      if (contact == null || contact.isDeleted) {
         await _markUnencryptedPending(convId, MessageStatus.failed);
         _clearRateLimit(peer);
         return const _PrepareStep.done();
@@ -187,6 +188,9 @@ class MessageService {
           contact = await outgoing.contacts.refresh(peer) ?? contact;
         } on Object catch (e) {
           if (_transient(e)) {
+            if (e is SessionReplacedException && !e.hasSession) {
+              return const _PrepareStep.done();
+            }
             if (e is ApiException && e.code == 'rate_limited') {
               _recordRateLimit(peer);
             }
@@ -229,7 +233,9 @@ class MessageService {
       }
       if (d.deferredPending) {
         if (d.rateLimited) _recordRateLimit(peer);
-        return const _PrepareStep.retry();
+        return d.needsRetry
+            ? const _PrepareStep.retry()
+            : const _PrepareStep.done();
       }
       _clearRateLimit(peer);
       if (ChatRepository.heldStatuses.contains(d.status)) {
@@ -264,6 +270,10 @@ class MessageService {
       if (_stopped()) return;
       await _markFailedIfNotCancelled(messageId);
       onBackgroundUploadDone?.call();
+    } on SessionReplacedException catch (e) {
+      if (_stopped()) return;
+      await _markUploadingAsPending(messageId);
+      if (e.hasSession) onBackgroundUploadRetry?.call();
     } on NetworkException {
       if (_stopped()) return;
       await _markUploadingAsPending(messageId);
@@ -345,7 +355,7 @@ class MessageService {
   Future<void> retryUnreachable(String peer) async {
     final uploadId = await _serial<String?>(() async {
       final contact = await repo.contact(peer);
-      if (contact == null) return null;
+      if (contact == null || contact.isDeleted) return null;
       const allowed = {
         MessageStatus.unreachable,
         MessageStatus.pending,
@@ -371,7 +381,7 @@ class MessageService {
       // Read here, in turn: a warning that appeared meanwhile still holds
       // the blocked messages.
       final contact = await repo.contact(peer);
-      if (contact == null) return null;
+      if (contact == null || contact.isDeleted) return null;
       final allowed = {
         MessageStatus.uploading,
         MessageStatus.pending,
@@ -397,7 +407,7 @@ class MessageService {
   Future<void> resendBlocked(String peer) async {
     final uploadId = await _serial<String?>(() async {
       final contact = await repo.contact(peer);
-      if (contact == null) return null;
+      if (contact == null || contact.isDeleted) return null;
       final allowed = {
         ...ChatRepository.heldStatuses,
         MessageStatus.pending,
@@ -474,6 +484,7 @@ class MessageService {
             }
             return _DrainResult(MessageStatus.pending,
                 deferredPending: true,
+                needsRetry: e is! SessionReplacedException || e.hasSession,
                 rateLimited: e is ApiException && e.code == 'rate_limited');
           }
           // Tried and allowed to go, but offline: retried automatically from
@@ -540,6 +551,7 @@ class MessageService {
     if (attSvc == null) throw StateError('attachments not configured');
     final contact = await repo.contact(peer);
     if (contact == null) throw const SendBlocked('not_a_contact');
+    if (contact.isDeleted) throw const SendBlocked('account_deleted');
 
     final msgId = await attSvc.prepareOutgoing(
       conversationId: Conversation.directId(peer),
@@ -584,6 +596,11 @@ class MessageService {
         return;
       } on AttachmentCancelledException {
         rethrow;
+      } on SessionReplacedException catch (e) {
+        await _markUploadingAsPending(messageId);
+        transientDeferred = true;
+        if (e.hasSession && !_stopped()) onBackgroundUploadRetry?.call();
+        return;
       } on NetworkException {
         await _markUploadingAsPending(messageId);
         transientDeferred = true;
@@ -615,7 +632,7 @@ class MessageService {
           return;
         }
         var contact = await repo.contact(peer);
-        if (contact == null) {
+        if (contact == null || contact.isDeleted) {
           await _markFailedIfNotCancelled(messageId);
           return;
         }
@@ -919,12 +936,14 @@ class _DrainResult {
   const _DrainResult(
     this.status, {
     this.deferredPending = false,
+    this.needsRetry = true,
     this.rateLimited = false,
     this.needsUploadMessageId,
     this.uploadingInBackground = false,
   });
   final MessageStatus status;
   final bool deferredPending;
+  final bool needsRetry;
   final bool rateLimited;
   final String? needsUploadMessageId;
   final bool uploadingInBackground;

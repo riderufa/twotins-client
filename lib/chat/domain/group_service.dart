@@ -223,6 +223,7 @@ class GroupService {
         var contact = await contacts.get(inviteeUserId);
         contact ??= await contacts.refresh(inviteeUserId);
         if (contact == null) throw const SendBlocked('not_a_contact');
+        if (contact.isDeleted) throw const SendBlocked('account_deleted');
         if (contact.needsConfirmation || contact.deviceId == null) {
           throw const SendBlocked('key_changed');
         }
@@ -963,7 +964,9 @@ class GroupService {
         _clearRateLimit(groupId);
         return const _GroupPrepareStep.done();
       }
-      return const _GroupPrepareStep.retry();
+      return d.needsRetry
+          ? const _GroupPrepareStep.retry()
+          : const _GroupPrepareStep.done();
     });
 
     final uploadId = step.uploadMessageId;
@@ -992,6 +995,10 @@ class GroupService {
       if (_stopped()) return;
       await _markFailedIfNotCancelled(messageId);
       onBackgroundUploadDone?.call();
+    } on SessionReplacedException catch (e) {
+      if (_stopped()) return;
+      await _markUploadingAsPending(messageId);
+      if (e.hasSession) onBackgroundUploadRetry?.call();
     } on NetworkException {
       if (_stopped()) return;
       await _markUploadingAsPending(messageId);
@@ -1107,7 +1114,10 @@ class GroupService {
           if (msg.status == MessageStatus.uploading) {
             await repo.storeOutgoing(msg.withStatus(MessageStatus.pending));
           }
-          return const _GroupDrainResult(deferred: true);
+          return _GroupDrainResult(
+            deferred: true,
+            needsRetry: e is! SessionReplacedException || e.hasSession,
+          );
         }
         if (e is ApiException && (e.isSessionTerminal || e.isUpdateRequired)) {
           rethrow;
@@ -1250,6 +1260,11 @@ class GroupService {
         return;
       } on AttachmentCancelledException {
         rethrow;
+      } on SessionReplacedException catch (e) {
+        await _markUploadingAsPending(messageId);
+        transientDeferred = true;
+        if (e.hasSession && !_stopped()) onBackgroundUploadRetry?.call();
+        return;
       } on NetworkException {
         await _markUploadingAsPending(messageId);
         transientDeferred = true;
@@ -1865,10 +1880,12 @@ class _SenderKeyChanged implements Exception {
 class _GroupDrainResult {
   const _GroupDrainResult({
     this.deferred = false,
+    this.needsRetry = true,
     this.needsUploadMessageId,
     this.uploadingInBackground = false,
   });
   final bool deferred;
+  final bool needsRetry;
   final String? needsUploadMessageId;
   final bool uploadingInBackground;
 }

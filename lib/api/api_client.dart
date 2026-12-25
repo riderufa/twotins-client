@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 import '../config.dart';
 
@@ -14,6 +15,7 @@ class ApiException implements Exception {
     this.message = '',
     this.details = const {},
     this.retryAfter,
+    this.fromServer = true,
   });
 
   final int status;
@@ -21,6 +23,11 @@ class ApiException implements Exception {
   final String message;
   final Map<String, dynamic> details;
   final Duration? retryAfter;
+
+  /// `true` when this error was returned by the HTTP server; `false` when
+  /// synthesized locally by [ApiClient] (e.g. missing session or session
+  /// replaced while a refresh was in flight).
+  final bool fromServer;
 
   /// This app version is no longer supported by the server: the user has to
   /// update the app.
@@ -44,6 +51,25 @@ class NetworkException implements Exception {
   final Object cause;
   @override
   String toString() => 'NetworkException($cause)';
+}
+
+/// Thrown when an in-flight authenticated request or token refresh belonged to
+/// a session that was closed or replaced (`setSession` / `restore`).
+///
+/// Extends [NetworkException] so transport, outbox, message, group, and
+/// attachment layers treat it as retryable rather than permanently failing
+/// pending work, while never matching `ApiException.isSessionTerminal` on the
+/// new session. [hasSession] is `true` when another session is now installed
+/// (callers may schedule a retry) and `false` when signed out (callers must
+/// not spin retry timers).
+class SessionReplacedException extends NetworkException {
+  SessionReplacedException({required this.hasSession})
+      : super('session_replaced');
+
+  final bool hasSession;
+
+  @override
+  String toString() => 'SessionReplacedException(hasSession: $hasSession)';
 }
 
 /// Whether [error] is a transient network or server error after which a later
@@ -72,15 +98,30 @@ class SessionTokens {
     required this.refreshExpiresAt,
     required this.userId,
     required this.deviceId,
+    this.sessionId = '',
   });
 
-  factory SessionTokens.fromJson(Map<String, dynamic> j) => SessionTokens(
+  static const _uuid = Uuid();
+
+  /// Parses tokens from an API response or persisted JSON.
+  ///
+  /// Pass [sessionId] when rotating tokens of an existing session so the
+  /// client can distinguish same-session rotation from a brand-new session.
+  /// When omitted and absent from [j], a fresh local session id is assigned.
+  factory SessionTokens.fromJson(
+    Map<String, dynamic> j, {
+    String? sessionId,
+  }) =>
+      SessionTokens(
         accessToken: j['access_token'] as String,
         accessExpiresAt: DateTime.parse(j['access_expires_at'] as String),
         refreshToken: j['refresh_token'] as String,
         refreshExpiresAt: DateTime.parse(j['refresh_expires_at'] as String),
         userId: j['user_id'] as String,
         deviceId: j['device_id'] as String?,
+        sessionId: sessionId ??
+            (j['session_id'] as String?) ??
+            _uuid.v4(),
       );
 
   final String accessToken;
@@ -92,6 +133,10 @@ class SessionTokens {
   /// `null` until the session is bound to a device (POST /v1/devices or /replace).
   final String? deviceId;
 
+  /// Local identifier shared across token rotations of the same login session
+  /// and changed whenever a new session is established.
+  final String sessionId;
+
   SessionTokens withDevice(String id) => SessionTokens(
         accessToken: accessToken,
         accessExpiresAt: accessExpiresAt,
@@ -99,6 +144,7 @@ class SessionTokens {
         refreshExpiresAt: refreshExpiresAt,
         userId: userId,
         deviceId: id,
+        sessionId: sessionId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -108,6 +154,7 @@ class SessionTokens {
         'refresh_expires_at': refreshExpiresAt.toUtc().toIso8601String(),
         'user_id': userId,
         'device_id': deviceId,
+        if (sessionId.isNotEmpty) 'session_id': sessionId,
       };
 }
 
@@ -146,6 +193,13 @@ class ApiClient {
 
   SessionTokens? _tokens;
   Future<SessionTokens>? _refreshing;
+  SessionTokens? _refreshingFor;
+  int _sessionEpoch = 0;
+
+  /// When true, a 401 response during [refresh] does not clear [_tokens] or
+  /// persist `null` to storage. Used while account deletion is in progress or
+  /// awaiting outcome verification after a lost response.
+  bool preserveSessionOn401 = false;
 
   SessionTokens? get tokens => _tokens;
 
@@ -154,12 +208,30 @@ class ApiClient {
   http.Client get httpClient => _http;
 
   /// Installs tokens loaded from storage (no persistence callback).
-  void restore(SessionTokens? tokens) => _tokens = tokens;
-
-  /// Installs tokens from a new session and persists them.
-  Future<void> setSession(SessionTokens? tokens) async {
-    await _onTokens(tokens);
+  void restore(SessionTokens? tokens) {
+    if (!identical(_tokens, tokens)) {
+      _sessionEpoch++;
+      _refreshing = null;
+      _refreshingFor = null;
+    }
     _tokens = tokens;
+  }
+
+  /// Installs tokens for a new session (or clears the session when `null`) and
+  /// persists them. Unlike token rotation inside [refresh], this detaches any
+  /// in-flight refresh of the previous session.
+  Future<void> setSession(SessionTokens? tokens) async {
+    final epoch = ++_sessionEpoch;
+    _refreshing = null;
+    _refreshingFor = null;
+    await _onTokens(tokens);
+    if (_sessionEpoch == epoch) {
+      // Bump again on install so any request that started with the previous
+      // tokens while `_onTokens` was awaiting sees a different epoch and never
+      // mistakes session replacement for a same-session rotation.
+      _sessionEpoch++;
+      _tokens = tokens;
+    }
   }
 
   // ---- Unauthenticated ----
@@ -187,13 +259,19 @@ class ApiClient {
   Future<void> logout() async {
     final t = _tokens;
     if (t != null) {
-      try {
-        await _send('POST', '/v1/session/logout', auth: t.accessToken);
-      } on Exception {
-        // The local sign-out happens anyway.
-      }
+      await logoutToken(t.accessToken);
     }
     await setSession(null);
+  }
+
+  /// Revokes a specific access token on the server (best effort) without
+  /// modifying this client's current session.
+  Future<void> logoutToken(String accessToken) async {
+    try {
+      await _send('POST', '/v1/session/logout', auth: accessToken);
+    } on Exception {
+      // Best-effort cleanup.
+    }
   }
 
   /// An access token valid for at least 30 more seconds (for the WebSocket).
@@ -201,7 +279,9 @@ class ApiClient {
 
   Future<SessionTokens> _fresh() async {
     final t = _tokens;
-    if (t == null) throw ApiException(401, 'unauthorized');
+    if (t == null) {
+      throw ApiException(401, 'unauthorized', fromServer: false);
+    }
     if (t.accessExpiresAt.isBefore(_now().add(const Duration(seconds: 30)))) {
       return refresh();
     }
@@ -211,35 +291,111 @@ class ApiClient {
   Future<Map<String, dynamic>> _authed(String method, String path,
       {Object? body}) async {
     var t = await _fresh();
+    final epoch = _sessionEpoch;
     try {
       return await _send(method, path, body: body, auth: t.accessToken);
     } on ApiException catch (e) {
-      if (e.code != 'session_expired') rethrow;
-      t = await refresh();
-      return _send(method, path, body: body, auth: t.accessToken);
+      final cur = _tokens;
+      if (e.code == 'session_expired') {
+        if (cur == null || _sessionEpoch != epoch) {
+          throw SessionReplacedException(hasSession: _tokens != null);
+        }
+        // Another request already rotated this session while our request was
+        // in flight: retry once with the current token without refreshing again.
+        final next = identical(cur, t) ? await refresh() : cur;
+        return _sendRetry(method, path, body, next.accessToken, epoch);
+      }
+      if (e.status == 401 && e.fromServer && e.code == 'unauthorized') {
+        // If this same session rotated (or is mid-rotation) while our request
+        // was in flight, the server rejects the old access token with
+        // `unauthorized`: wait for the rotation if in flight and retry once.
+        if (cur != null && _sessionEpoch == epoch) {
+          if (!identical(cur, t)) {
+            return _sendRetry(method, path, body, cur.accessToken, epoch);
+          }
+          final inFlight = _refreshing;
+          if (inFlight != null && identical(_refreshingFor, t)) {
+            final next = await inFlight;
+            return _sendRetry(method, path, body, next.accessToken, epoch);
+          }
+        }
+      }
+      if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
+        throw SessionReplacedException(hasSession: _tokens != null);
+      }
+      rethrow;
     }
   }
 
-  /// Rotates the tokens. Terminal failures (`refresh_reused`, `session_revoked`, …)
-  /// clear the session and rethrow.
-  Future<SessionTokens> refresh() {
-    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  Future<Map<String, dynamic>> _sendRetry(
+    String method,
+    String path,
+    Object? body,
+    String accessToken,
+    int epoch,
+  ) async {
+    try {
+      return await _send(method, path, body: body, auth: accessToken);
+    } on ApiException catch (e) {
+      if (e.status == 401 && (_tokens == null || _sessionEpoch != epoch)) {
+        throw SessionReplacedException(hasSession: _tokens != null);
+      }
+      rethrow;
+    }
   }
 
-  Future<SessionTokens> _doRefresh() async {
+  /// Rotates the tokens of the current session. Terminal failures
+  /// (`refresh_reused`, `session_revoked`, …) clear the session (unless
+  /// [preserveSessionOn401] is set) and rethrow.
+  ///
+  /// Concurrent calls for the same session share one in-flight request until
+  /// the rotated tokens are both persisted and installed, preventing a second
+  /// refresh with the already-rotated token (`refresh_reused`). A new session
+  /// installed via [setSession] or [restore] never joins a refresh of the
+  /// previous session.
+  Future<SessionTokens> refresh() {
     final current = _tokens;
-    if (current == null) throw ApiException(401, 'unauthorized');
+    if (current == null) {
+      return Future.error(ApiException(401, 'unauthorized', fromServer: false));
+    }
+    if (_refreshing != null && identical(_refreshingFor, current)) {
+      return _refreshing!;
+    }
+    final epoch = _sessionEpoch;
+    late final Future<SessionTokens> run;
+    run = _doRefresh(current, epoch).whenComplete(() {
+      if (identical(_refreshing, run)) {
+        _refreshing = null;
+        _refreshingFor = null;
+      }
+    });
+    _refreshing = run;
+    _refreshingFor = current;
+    return run;
+  }
+
+  Future<SessionTokens> _doRefresh(SessionTokens current, int epoch) async {
     try {
       final j = await _send('POST', '/v1/session/refresh',
           body: {'refresh_token': current.refreshToken}, auth: null);
-      if (!identical(_tokens, current)) {
-        throw ApiException(401, 'unauthorized');
+      if (_sessionEpoch != epoch || !identical(_tokens, current)) {
+        throw SessionReplacedException(hasSession: _tokens != null);
       }
-      final next = SessionTokens.fromJson(j);
-      await setSession(next); // persist before first use
+      final next = SessionTokens.fromJson(j, sessionId: current.sessionId);
+      // Persist rotated tokens BEFORE first use while keeping `_refreshing`
+      // active so concurrent requests wait instead of sending a duplicate
+      // refresh with `current.refreshToken`.
+      await _onTokens(next);
+      if (_sessionEpoch != epoch || !identical(_tokens, current)) {
+        throw SessionReplacedException(hasSession: _tokens != null);
+      }
+      _tokens = next;
       return next;
     } on ApiException catch (e) {
-      if (e.status == 401 && identical(_tokens, current)) {
+      if (_sessionEpoch != epoch || !identical(_tokens, current)) {
+        throw SessionReplacedException(hasSession: _tokens != null);
+      }
+      if (e.status == 401 && !preserveSessionOn401) {
         await setSession(null);
       }
       rethrow;

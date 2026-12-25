@@ -47,6 +47,9 @@ abstract class PushGateway {
   /// Enables or disables automatic push SDK initialization (used on Android to
   /// avoid contacting Google before sign-in). Never throws.
   Future<void> setAutoInitEnabled(bool enabled) async {}
+
+  /// Dismisses any delivered OS notifications shown by this app. Never throws.
+  Future<void> clearNotifications() async {}
 }
 
 /// Selects the platform [PushGateway]: FCM on Android, native MethodChannel
@@ -124,12 +127,14 @@ class _FirebaseMessagingClient implements FcmClient {
 /// emit [onInboxSignal] only when `data['type'] == 'inbox'`. Foreground system
 /// notifications are not shown because messages arrive over WebSocket.
 class FcmPushGateway extends PushGateway {
-  FcmPushGateway({FcmClient? client})
-      : _client = client ?? const _FirebaseMessagingClient() {
+  FcmPushGateway({FcmClient? client, MethodChannel? channel})
+      : _client = client ?? const _FirebaseMessagingClient(),
+        _channel = channel ?? const MethodChannel('app.twotins.messenger/push') {
     _signals = StreamController<void>.broadcast(onListen: _ensureStarted);
   }
 
   final FcmClient _client;
+  final MethodChannel _channel;
   late final StreamController<void> _signals;
   final _refreshes = StreamController<PushToken>.broadcast();
   StreamSubscription<String>? _refreshSub;
@@ -245,6 +250,15 @@ class FcmPushGateway extends PushGateway {
   }
 
   @override
+  Future<void> clearNotifications() async {
+    try {
+      await _channel.invokeMethod<void>('clearNotifications');
+    } on Object {
+      // Best-effort; native handler may not be registered in tests.
+    }
+  }
+
+  @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -325,6 +339,15 @@ class PlatformPushGateway extends PushGateway {
 
   @override
   Stream<void> get onInboxSignal => _signals.stream;
+
+  @override
+  Future<void> clearNotifications() async {
+    try {
+      await _channel.invokeMethod<void>('clearNotifications');
+    } on Object {
+      // Best-effort.
+    }
+  }
 
   @override
   Future<void> dispose() async {

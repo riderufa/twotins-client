@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:messenger/api/api_client.dart';
+import 'package:messenger/chat/transport/api_guard.dart';
 import 'package:messenger/config.dart';
 
 SessionTokens tokens(String n, {DateTime? accessExpires}) => SessionTokens(
@@ -164,5 +165,201 @@ void main() {
     );
     await expectLater(api.post('/v1/passkeys/login/options'),
         throwsA(isA<NetworkException>()));
+  });
+
+  test('second request during onTokens persistence joins the same refresh',
+      () async {
+    var refreshCalls = 0;
+    final persistStarted = Completer<void>();
+    final persistDone = Completer<void>();
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      onTokens: (_) async {
+        if (!persistStarted.isCompleted) persistStarted.complete();
+        await persistDone.future;
+      },
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/v1/session/refresh') {
+          refreshCalls++;
+          if (refreshCalls > 1) return error(401, 'refresh_reused');
+          return json(200, tokens('2').toJson());
+        }
+        if (req.headers['Authorization'] != 'Bearer access-2') {
+          return error(401, 'unauthorized');
+        }
+        return json(200, {'ok': true});
+      }),
+    )..restore(tokens('1', accessExpires: DateTime.utc(2000)));
+
+    final first = api.authGet('/v1/me');
+    await persistStarted.future;
+    final second = api.authGet('/v1/contacts');
+    await Future<void>.delayed(Duration.zero);
+    persistDone.complete();
+
+    expect(await first, {'ok': true});
+    expect(await second, {'ok': true});
+    expect(refreshCalls, 1);
+  });
+
+  test('concurrent session_expired after rotation retries with current token '
+      'and does not trigger session loss', () async {
+    var refreshCalls = 0;
+    final req2Entered = Completer<void>();
+    final releaseReq2 = Completer<void>();
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      onTokens: (_) async {},
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/v1/session/refresh') {
+          refreshCalls++;
+          return json(200, tokens('2').toJson());
+        }
+        if (req.url.path == '/v1/contacts' &&
+            req.headers['Authorization'] == 'Bearer access-1') {
+          req2Entered.complete();
+          await releaseReq2.future;
+          return error(401, 'session_expired');
+        }
+        if (req.headers['Authorization'] == 'Bearer access-1') {
+          return error(401, 'session_expired');
+        }
+        return json(200, {'ok': req.url.path});
+      }),
+    )..restore(tokens('1'));
+
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final r2 = guard(() => api.authGet('/v1/contacts'));
+    await req2Entered.future;
+    // First request hits session_expired and completes rotation to access-2.
+    expect(await guard(() => api.authGet('/v1/me')), {'ok': '/v1/me'});
+    // Second request now receives session_expired for old access-1.
+    releaseReq2.complete();
+    expect(await r2, {'ok': '/v1/contacts'});
+    expect(refreshCalls, 1);
+    expect(sessionLostCalls, 0);
+  });
+
+  test('server unauthorized on old token after rotation retries once with new token',
+      () async {
+    var refreshCalls = 0;
+    final req2Entered = Completer<void>();
+    final releaseReq2 = Completer<void>();
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      onTokens: (_) async {},
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/v1/session/refresh') {
+          refreshCalls++;
+          return json(200, tokens('2').toJson());
+        }
+        if (req.url.path == '/v1/contacts' &&
+            req.headers['Authorization'] == 'Bearer access-1') {
+          req2Entered.complete();
+          await releaseReq2.future;
+          return error(401, 'unauthorized');
+        }
+        if (req.headers['Authorization'] == 'Bearer access-1') {
+          return error(401, 'session_expired');
+        }
+        return json(200, {'ok': req.url.path});
+      }),
+    )..restore(tokens('1'));
+
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final r2 = guard(() => api.authGet('/v1/contacts'));
+    await req2Entered.future;
+    expect(await guard(() => api.authGet('/v1/me')), {'ok': '/v1/me'});
+    releaseReq2.complete();
+    expect(await r2, {'ok': '/v1/contacts'});
+    expect(refreshCalls, 1);
+    expect(api.tokens!.accessToken, 'access-2');
+    expect(sessionLostCalls, 0);
+  });
+
+  test('local error from a replaced session is NOT terminal for the new session',
+      () async {
+    final reqEntered = Completer<void>();
+    final releaseReq = Completer<void>();
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      onTokens: (_) async {},
+      httpClient: MockClient((req) async {
+        if (req.headers['Authorization'] == 'Bearer access-1') {
+          reqEntered.complete();
+          await releaseReq.future;
+          return error(401, 'session_expired');
+        }
+        return json(200, {});
+      }),
+    )..restore(tokens('1'));
+
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final oldReq = guard(() => api.authGet('/v1/me'));
+    await reqEntered.future;
+    // Install a completely new session.
+    await api.setSession(tokens('2'));
+    releaseReq.complete();
+
+    await expectLater(
+      oldReq,
+      throwsA(isA<SessionReplacedException>()
+          .having((e) => e.hasSession, 'hasSession', isTrue)),
+    );
+    expect(sessionLostCalls, 0);
+    expect(api.tokens!.accessToken, 'access-2');
+  });
+
+  test('server unauthorized arriving while refresh onTokens is in flight '
+      'waits for refresh and retries once with the rotated token', () async {
+    var refreshCalls = 0;
+    final persistStarted = Completer<void>();
+    final persistDone = Completer<void>();
+    final req2Entered = Completer<void>();
+    final releaseReq2 = Completer<void>();
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      onTokens: (_) async {
+        if (!persistStarted.isCompleted) persistStarted.complete();
+        await persistDone.future;
+      },
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/v1/session/refresh') {
+          refreshCalls++;
+          return json(200, tokens('2').toJson());
+        }
+        if (req.url.path == '/v1/contacts' &&
+            req.headers['Authorization'] == 'Bearer access-1') {
+          req2Entered.complete();
+          await releaseReq2.future;
+          return error(401, 'unauthorized');
+        }
+        if (req.url.path == '/v1/me' &&
+            req.headers['Authorization'] == 'Bearer access-1') {
+          return error(401, 'session_expired');
+        }
+        return json(200, {'ok': req.url.path});
+      }),
+    )..restore(tokens('1'));
+
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final r2 = guard(() => api.authGet('/v1/contacts'));
+    await req2Entered.future;
+    final r1 = guard(() => api.authGet('/v1/me'));
+    // r1 rotated on server and is paused in onTokens (so _tokens is still T1).
+    await persistStarted.future;
+    // r2 gets 401 unauthorized while onTokens is still awaiting!
+    releaseReq2.complete();
+    await Future<void>.delayed(Duration.zero);
+    persistDone.complete();
+
+    expect(await r1, {'ok': '/v1/me'});
+    expect(await r2, {'ok': '/v1/contacts'});
+    expect(refreshCalls, 1);
+    expect(sessionLostCalls, 0);
   });
 }

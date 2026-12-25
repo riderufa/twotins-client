@@ -82,6 +82,12 @@ class IncomingProcessor {
     final acceptedAt = DateTime.parse(env['accepted_at'] as String);
 
     var contact = await contacts.get(sender);
+    if (contact != null && contact.isDeleted) {
+      // Late direct envelope from a contact whose account is already marked
+      // deleted: do not refresh, resurrect, or raise key warnings.
+      await repo.db.transaction((t) => repo.markSeen(t, envelopeId));
+      return false;
+    }
     if (!replay &&
         !triedContactRefresh &&
         (contact == null || contact.deviceId != senderDevice)) {
@@ -464,7 +470,7 @@ class IncomingProcessor {
           // pending again meanwhile; if it does not open, undecryptable.
           if (await handle(d.envelope, changes, replay: true)) visible++;
           await _giveUp(d, changes);
-        } else if (c == null || d.underRejected(c)) {
+        } else if (c == null || c.isDeleted || d.underRejected(c)) {
           await _giveUp(d, changes);
         }
         // Otherwise it waits for the user (holdKeptQuestion keeps it asked).

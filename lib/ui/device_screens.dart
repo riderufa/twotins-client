@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../l10n/strings.dart';
+import 'delete_account_screen.dart';
 import 'error_text.dart';
 import 'widgets.dart';
 
@@ -72,6 +73,20 @@ class DeviceConflictScreen extends ConsumerWidget {
         TextButton(
           onPressed: st.busy ? null : auth.signOut,
           child: Text(s.conflictCancel),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: st.busy
+              ? null
+              : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DeleteAccountScreen(),
+                    ),
+                  ),
+          child: Text(
+            s.deleteAccountTitle,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         ),
       ],
     );

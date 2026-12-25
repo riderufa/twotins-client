@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
 import 'package:firebase_core/firebase_core.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'auth/auth_controller.dart';
+import 'chat/lifecycle.dart';
 import 'config.dart';
 import 'crypto/native/frb_generated.dart';
 import 'l10n/strings.dart';
@@ -299,6 +301,21 @@ class AuthGate extends ConsumerWidget {
     });
     ref.listen(updateRequiredProvider, (prev, next) {
       if (next) Navigator.of(context).popUntil((r) => r.isFirst);
+    });
+    // Reconcile any pending account deletion whenever the app returns to the
+    // foreground on any screen with a session (including DeviceConflictScreen),
+    // once initial startup loading has finished.
+    ref.listen(appLifecycleProvider, (prev, next) {
+      if (next == AppLifecycleState.resumed &&
+          prev != AppLifecycleState.resumed &&
+          ref.read(authProvider).stage != AuthStage.starting) {
+        unawaited(
+          ref
+              .read(authProvider.notifier)
+              .reconcilePendingDeletion()
+              .catchError((Object _) {}),
+        );
+      }
     });
     if (ref.watch(updateRequiredProvider)) return const UpdateRequiredScreen();
 

@@ -5,6 +5,7 @@ import '../chat/chat_providers.dart';
 import '../config.dart';
 import '../l10n/strings.dart';
 import 'about_screen.dart';
+import 'delete_account_screen.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -48,6 +49,22 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+            ),
+          ),
+          const Divider(),
+          ListTile(
+            title: Text(
+              s.deleteAccountTitle,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DeleteAccountScreen(),
+              ),
             ),
           ),
         ],

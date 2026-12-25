@@ -23,6 +23,7 @@ class InboxReceiver {
     required this.onKeyChange,
     this.handleGroupEvent,
     this.handleGroupMessage,
+    this.handleAccountDeleted,
     this.drainParked,
     this.drainDeferred,
     this.drainPendingGroupMessages,
@@ -53,6 +54,11 @@ class InboxReceiver {
   /// Returns whether it added a visible message.
   final Future<bool> Function(Map<String, dynamic> env, ChatChanges changes)?
       handleGroupMessage;
+
+  /// Applies an `account_deleted` entry from `/v1/inbox` (idempotent, persisted
+  /// before ACK).
+  final Future<void> Function(Map<String, dynamic> env, ChatChanges changes)?
+      handleAccountDeleted;
 
   /// Drains any `group_event` / `group_message` entries parked in
   /// `pending_envelopes`. Returns number of new visible messages.
@@ -125,6 +131,10 @@ class InboxReceiver {
                   case 'group_message' when handleGroupMessage != null:
                     if (!await repo.seen(id)) {
                       if (await handleGroupMessage!(env, changes)) received++;
+                    }
+                  case 'account_deleted' when handleAccountDeleted != null:
+                    if (!await repo.seen(id)) {
+                      await handleAccountDeleted!(env, changes);
                     }
                   default:
                     // Park non-direct (e.g. group) envelopes locally and ACK
