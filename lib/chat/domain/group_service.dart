@@ -964,7 +964,9 @@ class GroupService {
         _clearRateLimit(groupId);
         return const _GroupPrepareStep.done();
       }
-      return const _GroupPrepareStep.retry();
+      return d.needsRetry
+          ? const _GroupPrepareStep.retry()
+          : const _GroupPrepareStep.done();
     });
 
     final uploadId = step.uploadMessageId;
@@ -1112,7 +1114,10 @@ class GroupService {
           if (msg.status == MessageStatus.uploading) {
             await repo.storeOutgoing(msg.withStatus(MessageStatus.pending));
           }
-          return const _GroupDrainResult(deferred: true);
+          return _GroupDrainResult(
+            deferred: true,
+            needsRetry: e is! SessionReplacedException || e.hasSession,
+          );
         }
         if (e is ApiException && (e.isSessionTerminal || e.isUpdateRequired)) {
           rethrow;
@@ -1875,10 +1880,12 @@ class _SenderKeyChanged implements Exception {
 class _GroupDrainResult {
   const _GroupDrainResult({
     this.deferred = false,
+    this.needsRetry = true,
     this.needsUploadMessageId,
     this.uploadingInBackground = false,
   });
   final bool deferred;
+  final bool needsRetry;
   final String? needsUploadMessageId;
   final bool uploadingInBackground;
 }

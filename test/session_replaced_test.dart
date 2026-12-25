@@ -396,11 +396,65 @@ void main() {
     final paused = (await alice.repo.message(msgId))!;
     expect(paused.status, MessageStatus.pending);
     expect(paused.attachment!.transferState, isNot(AttachmentTransferState.failed));
+    expect(m.outbox.retryScheduled, isTrue);
 
     await m.flushOutbox();
     await m.waitForBackgroundUploads();
     expect(deliveredAuth, ['Bearer access-2']);
     expect((await alice.repo.message(msgId))!.status, MessageStatus.sent);
+  });
+
+  test('preparePending during flushOutbox after setSession(null) keeps '
+      'unencrypted message pending without scheduling retries', () async {
+    final claimEntered = Completer<void>();
+    final releaseClaim = Completer<void>();
+    var sessionLostCalls = 0;
+
+    late final ApiClient api;
+    api = ApiClient(
+      baseUrl: 'http://test',
+      onTokens: (_) async {},
+      httpClient: MockClient((req) async {
+        if (req.url.path == '/v1/keys/claim') {
+          claimEntered.complete();
+          await releaseClaim.future;
+          return _err(401, 'session_revoked');
+        }
+        return _err(404, 'not_found');
+      }),
+    )..restore(_tokens('1', alice.userId, alice.deviceId));
+
+    // Seed an unencrypted pending message directly so flushOutbox() enters
+    // preparePending() -> /v1/keys/claim.
+    const msgId = 'unenc-1';
+    await alice.repo.storeOutgoing(ChatMessage(
+      id: msgId,
+      conversationId: Conversation.directId(bob.userId),
+      outgoing: true,
+      body: 'offline msg',
+      sentAt: DateTime.now(),
+      status: MessageStatus.pending,
+    ));
+
+    final m = Messenger(
+      api: api,
+      repo: alice.repo,
+      store: alice.store,
+      userId: alice.userId,
+      deviceId: alice.deviceId,
+      onSessionLost: () async => sessionLostCalls++,
+    );
+    addTearDown(m.dispose);
+
+    final flush = m.flushOutbox();
+    await claimEntered.future;
+    await api.setSession(null);
+    releaseClaim.complete();
+    await flush;
+
+    expect((await alice.repo.message(msgId))!.status, MessageStatus.pending);
+    expect(m.outbox.retryScheduled, isFalse);
+    expect(sessionLostCalls, 0);
   });
 
   test('errorText for session replacement never shows raw code', () {

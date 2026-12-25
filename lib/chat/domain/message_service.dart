@@ -188,6 +188,9 @@ class MessageService {
           contact = await outgoing.contacts.refresh(peer) ?? contact;
         } on Object catch (e) {
           if (_transient(e)) {
+            if (e is SessionReplacedException && !e.hasSession) {
+              return const _PrepareStep.done();
+            }
             if (e is ApiException && e.code == 'rate_limited') {
               _recordRateLimit(peer);
             }
@@ -230,7 +233,9 @@ class MessageService {
       }
       if (d.deferredPending) {
         if (d.rateLimited) _recordRateLimit(peer);
-        return const _PrepareStep.retry();
+        return d.needsRetry
+            ? const _PrepareStep.retry()
+            : const _PrepareStep.done();
       }
       _clearRateLimit(peer);
       if (ChatRepository.heldStatuses.contains(d.status)) {
@@ -479,6 +484,7 @@ class MessageService {
             }
             return _DrainResult(MessageStatus.pending,
                 deferredPending: true,
+                needsRetry: e is! SessionReplacedException || e.hasSession,
                 rateLimited: e is ApiException && e.code == 'rate_limited');
           }
           // Tried and allowed to go, but offline: retried automatically from
@@ -930,12 +936,14 @@ class _DrainResult {
   const _DrainResult(
     this.status, {
     this.deferredPending = false,
+    this.needsRetry = true,
     this.rateLimited = false,
     this.needsUploadMessageId,
     this.uploadingInBackground = false,
   });
   final MessageStatus status;
   final bool deferredPending;
+  final bool needsRetry;
   final bool rateLimited;
   final String? needsUploadMessageId;
   final bool uploadingInBackground;
