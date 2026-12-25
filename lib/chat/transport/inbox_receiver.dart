@@ -27,6 +27,7 @@ class InboxReceiver {
     this.drainParked,
     this.drainDeferred,
     this.drainPendingGroupMessages,
+    this.ensureBlocksSynced,
     this.onRunEnd,
     bool Function()? stopped,
   }) : _stopped = stopped ?? (() => false);
@@ -73,6 +74,11 @@ class InboxReceiver {
   /// after a crash or error between SKDM commit and draining).
   final Future<int> Function(ChatChanges changes)? drainPendingGroupMessages;
 
+  /// Ensures the block list has been fetched at least once for this database
+  /// before any incoming envelopes are processed. When it returns `false`,
+  /// this fetch pass aborts without reading or ACKing `/v1/inbox`.
+  final Future<bool> Function()? ensureBlocksSynced;
+
   /// Called after every pass, also after an error.
   final void Function()? onRunEnd;
   final bool Function() _stopped;
@@ -92,6 +98,9 @@ class InboxReceiver {
   Future<int> fetch() => _loop.run();
 
   Future<int> _fetch() => guard(() async {
+        if (ensureBlocksSynced != null && !await ensureBlocksSynced!()) {
+          return 0;
+        }
         var received = 0;
         final changes = ChatChanges();
         String? cursor;

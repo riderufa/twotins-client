@@ -129,6 +129,9 @@ void main() {
               }),
               201);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -295,6 +298,9 @@ void main() {
 
     final mB = Messenger(
       api: apiFor(bob, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -522,6 +528,9 @@ void main() {
     ];
     final mB = Messenger(
       api: apiFor(bob, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -690,6 +699,9 @@ void main() {
     ];
     final mA = Messenger(
       api: apiFor(alice, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -767,6 +779,9 @@ void main() {
     ];
     final mB = Messenger(
       api: apiFor(bob, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -1090,6 +1105,9 @@ void main() {
 
     final mB = Messenger(
       api: apiFor(bob, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           return http.Response(
               jsonEncode({'envelopes': [], 'has_more': false}), 200);
@@ -1222,6 +1240,9 @@ void main() {
     ];
     final mB = Messenger(
       api: apiFor(bob, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -1297,6 +1318,9 @@ void main() {
                 'since': nowIso,
               }),
               200);
+        }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
         }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
@@ -1585,6 +1609,9 @@ void main() {
         if (req.url.path == '/v1/groups') {
           return http.Response(jsonEncode({'groups': []}), 200);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -1690,6 +1717,9 @@ void main() {
               }),
               404);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -1749,6 +1779,9 @@ void main() {
         }
         if (req.url.path == '/v1/groups') {
           return http.Response(jsonEncode({'groups': []}), 200);
+        }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
         }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
@@ -1820,6 +1853,9 @@ void main() {
         if (req.url.path == '/v1/groups') {
           return http.Response(jsonEncode({'groups': []}), 200);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -1890,6 +1926,9 @@ void main() {
         }
         if (req.url.path == '/v1/groups') {
           return http.Response(jsonEncode({'groups': []}), 200);
+        }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
         }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
@@ -2017,6 +2056,9 @@ void main() {
               }),
               200);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -2141,6 +2183,9 @@ void main() {
         }
         if (path == '/v1/groups') {
           return http.Response(jsonEncode({'groups': []}), 200);
+        }
+        if (path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
         }
         if (path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
@@ -2332,6 +2377,9 @@ void main() {
               }),
               200);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           return http.Response(
               jsonEncode({'envelopes': [], 'has_more': false}), 200);
@@ -2462,6 +2510,9 @@ void main() {
               }),
               403);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);
           inbox.clear();
@@ -2580,6 +2631,9 @@ void main() {
                 ],
               }),
               200);
+        }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
         }
         if (req.url.path == '/v1/inbox') {
           final batch = List<Map<String, dynamic>>.from(inbox);

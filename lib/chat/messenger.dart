@@ -16,12 +16,14 @@ import 'attachments/attachment_storage.dart';
 import 'chat_repository.dart';
 import 'codec/payload_codec.dart';
 import 'safety_code.dart';
+import 'domain/block_service.dart';
 import 'domain/contact_service.dart';
 import 'domain/group_service.dart';
 import 'domain/incoming.dart';
 import 'domain/message_service.dart';
 import 'domain/outgoing.dart';
 import 'domain/read_receipts.dart';
+import 'domain/report_service.dart';
 import 'session/session_service.dart';
 import 'transport/api_guard.dart';
 import 'transport/inbox_receiver.dart';
@@ -39,6 +41,17 @@ export 'attachments/attachment_service.dart'
 export 'attachments/attachment_storage.dart' show AttachmentStorage;
 export 'domain/contact_service.dart' show Invite, InviteCode;
 export 'domain/message_service.dart' show SendBlocked;
+export 'domain/report_service.dart'
+    show
+        ReportMessageItem,
+        ReportReason,
+        ReportResult,
+        ReportSubmission,
+        isValidReportMessageId,
+        maxReportCommentChars,
+        maxReportMessageChars,
+        maxReportMessages,
+        truncateUnicode;
 export '../crypto/native/api/signal.dart' show SafetyNumber;
 export 'safety_code.dart';
 
@@ -138,6 +151,13 @@ class Messenger {
       onUnknownDirectSender: (_) => groups.syncGroups(),
       onAttachmentReceived: this.attachments?.maybeAutoDownload,
     );
+    blocks = BlockService(
+      api: api,
+      repo: repo,
+      guard: guard,
+      onUnblocked: _onUnblocked,
+    );
+    reports = ReportService(api: api, guard: guard);
     inbox = InboxReceiver(
       api: api,
       repo: repo,
@@ -149,6 +169,7 @@ class Messenger {
       drainParked: groups.drainParkedGroupEnvelopes,
       drainDeferred: incoming.drainDeferred,
       drainPendingGroupMessages: groups.drainAllPendingGroupMessages,
+      ensureBlocksSynced: blocks.ensureSynced,
       // A key other than the verified one pauses sending and shows the
       // warning (ContactService.refresh → ChatRepository.upsertContact).
       onKeyChange: (user) async => contacts.refresh(user),
@@ -178,6 +199,8 @@ class Messenger {
   late final MessageService messages;
   late final ReadReceipts receipts;
   late final IncomingProcessor incoming;
+  late final BlockService blocks;
+  late final ReportService reports;
   late final AttachmentService? attachments;
 
   /// Envelope (ciphertext format) version: 2 = libsignal with PQXDH.
@@ -212,18 +235,31 @@ class Messenger {
 
   void _kickOutbox() => unawaited(flushOutbox().catchError((Object _) {}));
 
+  Future<void> _onUnblocked(String userId) async {
+    final changes = ChatChanges();
+    try {
+      await incoming.drainDeferred(changes, only: userId);
+    } finally {
+      repo.publish(changes);
+    }
+    await groups.syncGroupInvites();
+  }
+
   Future<void> _handleAccountDeleted(
       Map<String, dynamic> env, ChatChanges changes) async {
     final envelopeId = env['envelope_id'] as String;
     final details = (env['account_deleted'] as Map?)?.cast<String, dynamic>();
     final deletedUserId =
         details?['user_id'] as String? ?? env['sender_user_id'] as String?;
+    var removedBlock = false;
     await repo.write(into: changes, (w) async {
       await repo.markSeen(w.t, envelopeId);
       if (deletedUserId != null && deletedUserId.isNotEmpty) {
         await repo.markContactDeleted(w, deletedUserId);
+        removedBlock = await repo.removeBlockedUserIn(w, deletedUserId);
       }
     });
+    if (removedBlock) blocks.noteLocalMutation();
   }
 
   /// Maximum number of conversations prepared concurrently in [_preparePending]
@@ -475,7 +511,9 @@ class Messenger {
       if (_disposed) return;
       try {
         final c = await contacts.get(peer);
-        if (c == null || c.isDeleted) continue;
+        if (c == null || c.isDeleted || await repo.isBlocked(repo.db, peer)) {
+          continue;
+        }
         if (c.deviceId == null && !c.needsConfirmation) {
           await contacts.refresh(peer);
         }
@@ -504,6 +542,17 @@ class Messenger {
     if (n > 0) await retryHeld();
     return n;
   }
+
+  // ------------------------------------------------------------- blocks & reports
+
+  Future<void> syncBlocks() => blocks.sync();
+
+  Future<BlockedUser> blockUser(String userId) => blocks.block(userId);
+
+  Future<void> unblockUser(String userId) => blocks.unblock(userId);
+
+  Future<ReportResult> submitReport(ReportSubmission submission) =>
+      reports.submit(submission);
 
   // ------------------------------------------------------------- groups
 

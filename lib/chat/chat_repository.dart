@@ -764,7 +764,8 @@ class ChatRepository {
       required DateTime acceptedAt,
       int? signedPreKeyId,
       int? kyberPreKeyId,
-      int? preKeyId}) async {
+      int? preKeyId,
+      bool receivedWhileBlocked = false}) async {
     final t = w.t;
     final envelopeId = env['envelope_id'] as String;
     if (await isDeferred(t, envelopeId)) return true; // redelivered
@@ -797,8 +798,11 @@ class ChatRepository {
       'signed_prekey_id': signedPreKeyId,
       'kyber_prekey_id': kyberPreKeyId,
       'prekey_id': preKeyId,
+      'received_while_blocked': receivedWhileBlocked ? 1 : 0,
     });
-    w.changes.conversation(conversation);
+    if (!receivedWhileBlocked) {
+      w.changes.conversation(conversation);
+    }
     return true;
   }
 
@@ -831,28 +835,40 @@ class ChatRepository {
 
   /// Takes a kept envelope out while it is opened in [w]'s transaction: the
   /// next incoming message written there gets its place
-  /// ([ChatWriter.reuseSeq]). Returns false if it is not kept (any more).
-  Future<bool> takeDeferred(ChatWriter w, String envelopeId) async {
+  /// ([ChatWriter.reuseSeq]). Returns `null` if it is not kept (any more).
+  Future<({bool receivedWhileBlocked})?> takeDeferred(
+      ChatWriter w, String envelopeId) async {
     final t = w.t;
     final rows = await t.rawQuery(
-        'SELECT d.message_id AS message_id, m.seq AS seq, '
-        'm.conversation_id AS conversation_id FROM deferred_envelopes d '
+        'SELECT d.message_id AS message_id, '
+        'd.received_while_blocked AS received_while_blocked, '
+        'm.seq AS seq, m.conversation_id AS conversation_id '
+        'FROM deferred_envelopes d '
         'JOIN messages m ON m.id = d.message_id WHERE d.envelope_id = ?',
         [envelopeId]);
-    if (rows.isEmpty) return false;
+    if (rows.isEmpty) return null;
     await t.delete('deferred_envelopes',
         where: 'envelope_id = ?', whereArgs: [envelopeId]);
     await t.delete('messages',
         where: 'id = ?', whereArgs: [rows.first['message_id']]);
+    final receivedWhileBlocked =
+        (rows.first['received_while_blocked'] as int? ?? 0) != 0;
     w.reuseSeq = rows.first['seq'] as int;
-    w.changes.conversation(rows.first['conversation_id'] as String);
-    return true;
+    if (!receivedWhileBlocked) {
+      w.changes.conversation(rows.first['conversation_id'] as String);
+    }
+    return (receivedWhileBlocked: receivedWhileBlocked);
   }
 
   /// A kept envelope is given up: it stays in its place as an undecryptable
-  /// message.
+  /// message, unless it arrived while the sender was blocked (or the sender is
+  /// currently blocked), in which case it disappears without a trace.
   Future<void> deferredToUndecryptable(
       ChatWriter w, DeferredEnvelope d) async {
+    if (d.receivedWhileBlocked || await isBlocked(w.t, d.userId)) {
+      await deleteDeferredPlaceholder(w, d);
+      return;
+    }
     final t = w.t;
     await t.delete('deferred_envelopes',
         where: 'envelope_id = ?', whereArgs: [d.envelopeId]);
@@ -871,6 +887,18 @@ class ChatRepository {
     }
     w.changes.conversation(conversation);
     await _touch(w, conversation, activity: false);
+  }
+
+  /// Deletes a kept envelope and its hidden placeholder without writing an
+  /// undecryptable row (used when the sender is blocked).
+  Future<void> deleteDeferredPlaceholder(
+      ChatWriter w, DeferredEnvelope d) async {
+    await w.t.delete('deferred_envelopes',
+        where: 'envelope_id = ?', whereArgs: [d.envelopeId]);
+    await w.t.delete('messages', where: 'id = ?', whereArgs: [d.messageId]);
+    if (!d.receivedWhileBlocked) {
+      w.changes.conversation(Conversation.directId(d.userId));
+    }
   }
 
   // ------------------------------------------------------------- conversations
@@ -912,10 +940,13 @@ class ChatRepository {
            m.body AS m_body, m.sent_at AS m_sent_at, m.status AS m_status,
            m.read_at AS m_read_at, m.undelivered_count AS m_undelivered_count,
            (SELECT COUNT(*) FROM deferred_envelopes d
-             WHERE c.kind = 'direct' AND d.user_id = c.peer_user_id)
-             AS x_deferred
+             WHERE c.kind = 'direct' AND d.user_id = c.peer_user_id
+               AND d.received_while_blocked = 0)
+             AS x_deferred,
+           CASE WHEN b.user_id IS NOT NULL THEN 1 ELSE 0 END AS x_blocked
     FROM conversations c
     LEFT JOIN contacts ct ON c.kind = 'direct' AND ct.user_id = c.peer_user_id
+    LEFT JOIN blocked_users b ON c.kind = 'direct' AND b.user_id = c.peer_user_id
     LEFT JOIN groups g ON c.kind = 'group' AND g.group_id = c.group_id
     LEFT JOIN messages m ON m.id = c.last_message_id
     WHERE ((c.kind = 'direct' AND ct.user_id IS NOT NULL)
@@ -932,6 +963,7 @@ class ChatRepository {
       r['m_id'] == null ? null : ChatMessage.fromRow(cols('m_')),
       group: r['g_group_id'] == null ? null : GroupInfo.fromRow(cols('g_')),
       deferredCount: r['x_deferred'] as int? ?? 0,
+      isBlocked: (r['x_blocked'] as int? ?? 0) != 0,
     );
   }
 
@@ -977,6 +1009,7 @@ class ChatRepository {
             s.last!.withAttachment(atts[s.last!.id]),
             group: s.group,
             deferredCount: s.deferredCount,
+            isBlocked: s.isBlocked,
           )
         else
           s,
@@ -2226,8 +2259,11 @@ class ChatRepository {
   // ---- group invites
 
   Future<List<GroupInviteInfo>> pendingGroupInvites() async => [
-        for (final r in await db.query('group_invites',
-            where: "status = 'pending'", orderBy: 'created_at DESC'))
+        for (final r in await db.rawQuery(
+            'SELECT gi.* FROM group_invites gi '
+            "WHERE gi.status = 'pending' "
+            'AND NOT EXISTS (SELECT 1 FROM blocked_users b WHERE b.user_id = gi.inviter_id) '
+            'ORDER BY gi.created_at DESC'))
           GroupInviteInfo.fromRow(r),
       ];
 
@@ -2336,6 +2372,149 @@ class ChatRepository {
   Future<void> deleteParkedEnvelope(DatabaseExecutor ex, String envelopeId) =>
       ex.delete('pending_envelopes',
           where: 'envelope_id = ?', whereArgs: [envelopeId]);
+
+  // ------------------------------------------------------------- blocks
+
+  static const _blocksSyncedKey = 'blocks_synced';
+
+  /// Whether `GET /v1/blocks` has completed at least once for this database.
+  Future<bool> hasBlocksSynced([DatabaseExecutor? ex]) async {
+    final rows = await (ex ?? db).query(
+      'sync_state',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [_blocksSyncedKey],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Whether [userId] is currently blocked. Can be called inside a transaction
+  /// (`w.t`) to check atomically with message writes.
+  Future<bool> isBlocked(DatabaseExecutor ex, String userId) async {
+    final rows = await ex.query(
+      'blocked_users',
+      columns: ['1'],
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Blocked users, newest first. Uses the contact's display name when
+  /// available, falling back to the display name returned by the server.
+  Future<List<BlockedUser>> blockedUsers() async {
+    final rows = await db.rawQuery(
+      'SELECT b.user_id, '
+      "COALESCE(NULLIF(c.display_name, ''), b.display_name) AS display_name, "
+      'b.blocked_at '
+      'FROM blocked_users b '
+      'LEFT JOIN contacts c ON c.user_id = b.user_id '
+      'ORDER BY b.blocked_at DESC, b.user_id ASC',
+    );
+    return [for (final r in rows) BlockedUser.fromRow(r)];
+  }
+
+  Future<Set<String>> blockedUserIds() async {
+    final rows = await db.query('blocked_users', columns: ['user_id']);
+    return {for (final r in rows) r['user_id'] as String};
+  }
+
+  Future<void> upsertBlockedUser(BlockedUser user) => write((w) async {
+        await w.t.insert(
+          'blocked_users',
+          {
+            'user_id': user.userId,
+            'display_name': user.displayName,
+            'blocked_at': user.blockedAt.millisecondsSinceEpoch,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        w.changes.blocks = true;
+        w.changes.invites = true;
+        w.changes.conversation(Conversation.directId(user.userId));
+      });
+
+  Future<void> removeBlockedUser(String userId) =>
+      write((w) => removeBlockedUserIn(w, userId));
+
+  Future<bool> removeBlockedUserIn(ChatWriter w, String userId) async {
+    final n = await w.t.delete(
+      'blocked_users',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    if (n > 0) {
+      w.changes.blocks = true;
+      w.changes.invites = true;
+      w.changes.conversation(Conversation.directId(userId));
+    }
+    return n > 0;
+  }
+
+  /// Replaces the local block list with the server snapshot and marks the list
+  /// as synced for this database.
+  Future<void> replaceBlockedUsers(List<BlockedUser> users) => write((w) async {
+        final t = w.t;
+        final before = {
+          for (final r in await t.query('blocked_users', columns: ['user_id']))
+            r['user_id'] as String,
+        };
+        await t.delete('blocked_users');
+        for (final u in users) {
+          await t.insert(
+            'blocked_users',
+            {
+              'user_id': u.userId,
+              'display_name': u.displayName,
+              'blocked_at': u.blockedAt.millisecondsSinceEpoch,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await t.insert(
+          'sync_state',
+          {'key': _blocksSyncedKey, 'value': '1'},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        final after = {for (final u in users) u.userId};
+        final changed = {
+          ...before.difference(after),
+          ...after.difference(before),
+        };
+        w.changes.blocks = true;
+        if (changed.isNotEmpty) {
+          w.changes.invites = true;
+          for (final uid in changed) {
+            w.changes.conversation(Conversation.directId(uid));
+          }
+        }
+      });
+
+  // ------------------------------------------------------------- reports
+
+  /// Incoming messages in [conversationId] eligible to attach to a report:
+  /// received messages from other users with non-empty text (or caption),
+  /// newest first.
+  Future<List<ChatMessage>> reportableMessages(
+    String conversationId, {
+    String? senderUserId,
+    int limit = 100,
+  }) async {
+    final rows = await db.query(
+      'messages',
+      where: senderUserId == null
+          ? "conversation_id = ? AND outgoing = 0 AND status = 'received' "
+              "AND body != '' AND sender_user_id IS NOT NULL"
+          : "conversation_id = ? AND outgoing = 0 AND status = 'received' "
+              "AND body != '' AND sender_user_id = ?",
+      whereArgs: [conversationId, ?senderUserId],
+      orderBy: 'seq DESC',
+      limit: limit,
+    );
+    return _hydrateMessages(rows);
+  }
 }
 
 Uint8List? _b64OrNull(Object? v) => v is String ? base64Decode(v) : null;

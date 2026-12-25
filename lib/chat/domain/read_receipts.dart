@@ -69,7 +69,9 @@ class ReadReceipts {
     }
     if (ids.isEmpty) return;
     final initial = await repo.contact(peer);
+    final blocked = await repo.isBlocked(repo.db, peer);
     if (!enabled ||
+        blocked ||
         initial == null ||
         initial.needsConfirmation ||
         initial.deviceId == null) {

@@ -10,23 +10,64 @@ import '../chat/chat_providers.dart';
 import '../chat/chat_repository.dart';
 import '../chat/messenger.dart';
 import '../l10n/strings.dart';
+import 'blocked_users_screen.dart';
 import 'error_text.dart';
+import 'report_screen.dart';
 
-/// A contact: name, whether their key is verified, and the safety number.
-class ContactScreen extends ConsumerWidget {
+/// A contact: name, whether their key is verified, the safety number, and
+/// block / report actions.
+class ContactScreen extends ConsumerStatefulWidget {
   const ContactScreen({super.key, required this.peerUserId});
   final String peerUserId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ContactScreen> createState() => _ContactScreenState();
+}
+
+class _ContactScreenState extends ConsumerState<ContactScreen> {
+  bool _busy = false;
+
+  Future<void> _toggleBlock(Contact contact, bool currentlyBlocked) async {
+    if (_busy) return;
+    if (!currentlyBlocked) {
+      final ok = await confirmBlockUserDialog(context, contact.displayName);
+      if (!ok || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final m = await ref.read(messengerProvider.future);
+      if (currentlyBlocked) {
+        await m?.unblockUser(contact.userId);
+      } else {
+        await m?.blockUser(contact.userId);
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        final msg = errorText(S.of(context), e);
+        if (msg != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(msg)));
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final s = S.of(context);
-    final contact = ref
-        .watch(conversationProvider(Conversation.directId(peerUserId)))
-        .value
-        ?.contact;
+    final convId = Conversation.directId(widget.peerUserId);
+    final chat = ref.watch(conversationProvider(convId)).value;
+    final contact = chat?.contact;
     final verified =
         contact != null && contact.isVerified && !contact.needsConfirmation;
     final isDeleted = contact?.isDeleted ?? false;
+    final blockedIds = ref.watch(blockedUserIdsProvider);
+    final isBlocked =
+        (chat?.isBlocked ?? false) || blockedIds.contains(widget.peerUserId);
+    final errorColor = Theme.of(context).colorScheme.error;
+
     return Scaffold(
       appBar: AppBar(title: Text(s.contactInfo)),
       body: contact == null
@@ -36,12 +77,20 @@ class ContactScreen extends ConsumerWidget {
                 ListTile(
                   leading: CircleAvatar(
                     child: Icon(
-                      isDeleted ? Icons.person_off_outlined : Icons.person,
+                      isDeleted
+                          ? Icons.person_off_outlined
+                          : isBlocked
+                              ? Icons.block
+                              : Icons.person,
                     ),
                   ),
                   title: Text(contact.displayName,
                       style: Theme.of(context).textTheme.titleLarge),
-                  subtitle: isDeleted ? Text(s.accountDeletedLabel) : null,
+                  subtitle: isDeleted
+                      ? Text(s.accountDeletedLabel)
+                      : isBlocked
+                          ? Text(s.blockedLabel)
+                          : null,
                 ),
                 if (!isDeleted) ...[
                   ListTile(
@@ -61,7 +110,37 @@ class ContactScreen extends ConsumerWidget {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) =>
-                            SafetyNumberScreen(peerUserId: peerUserId),
+                            SafetyNumberScreen(peerUserId: widget.peerUserId),
+                      ),
+                    ),
+                  ),
+                  const Divider(),
+                  ListTile(
+                    leading: Icon(
+                      isBlocked ? Icons.lock_open_outlined : Icons.block,
+                      color: isBlocked ? null : errorColor,
+                    ),
+                    title: Text(
+                      isBlocked ? s.unblockUser : s.blockUser,
+                      style: isBlocked ? null : TextStyle(color: errorColor),
+                    ),
+                    enabled: !_busy,
+                    onTap: () => _toggleBlock(contact, isBlocked),
+                  ),
+                  ListTile(
+                    leading: Icon(Icons.flag_outlined, color: errorColor),
+                    title: Text(
+                      s.report,
+                      style: TextStyle(color: errorColor),
+                    ),
+                    enabled: !_busy,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReportScreen(
+                          targetUserId: contact.userId,
+                          targetUserName: contact.displayName,
+                          conversationId: convId,
+                        ),
                       ),
                     ),
                   ),

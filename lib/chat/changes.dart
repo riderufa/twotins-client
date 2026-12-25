@@ -22,8 +22,16 @@ class ChatChanges {
   /// Incoming group invites changed.
   bool invites = false;
 
+  /// The blocked-users list changed.
+  bool blocks = false;
+
   bool get isEmpty =>
-      conversations.isEmpty && messages.isEmpty && !list && !settings && !invites;
+      conversations.isEmpty &&
+      messages.isEmpty &&
+      !list &&
+      !settings &&
+      !invites &&
+      !blocks;
 
   void conversation(String id) => conversations.add(id);
 
@@ -38,6 +46,7 @@ class ChatChanges {
     list |= other.list;
     settings |= other.settings;
     invites |= other.invites;
+    blocks |= other.blocks;
   }
 
   static ChatChanges merge(Iterable<ChatChanges> all) {
@@ -50,5 +59,6 @@ class ChatChanges {
 
   @override
   String toString() => 'ChatChanges(conversations: $conversations, '
-      'messages: $messages, list: $list, settings: $settings, invites: $invites)';
+      'messages: $messages, list: $list, settings: $settings, '
+      'invites: $invites, blocks: $blocks)';
 }

@@ -666,6 +666,120 @@ class StringsRu extends S {
       'Не удалось подтвердить удаление аккаунта. Попробуйте ещё раз.';
 
   @override
+  String get blockUser => 'Заблокировать';
+  @override
+  String get unblockUser => 'Разблокировать';
+  @override
+  String get blockedUsersTitle => 'Заблокированные';
+  @override
+  String get noBlockedUsers => 'Нет заблокированных пользователей.';
+  @override
+  String get blockedLabel => 'Заблокирован';
+  @override
+  String get youBlockedThisPerson => 'Вы заблокировали этого человека';
+  @override
+  String blockConfirmTitle(String name) => 'Заблокировать $name?';
+  @override
+  String blockConfirmBody(String name) =>
+      'Вы перестанете получать уведомления и видеть сообщения от $name в '
+      'личном чате и в общих группах, а его приглашения в группы будут '
+      'скрыты.\n\n'
+      'Сообщения, пришедшие за время блокировки, не появятся даже после '
+      'разблокировки.\n\n'
+      '$name об этом не узнает. В общих группах он останется и будет '
+      'получать ваши сообщения.';
+  @override
+  String get errUserBlocked => 'Этот пользователь заблокирован.';
+
+  @override
+  String get report => 'Пожаловаться';
+  @override
+  String get reportUserTitle => 'Жалоба на пользователя';
+  @override
+  String get reportGroupTitle => 'Жалоба на группу';
+  @override
+  String get reportMessageTitle => 'Жалоба на сообщение';
+  @override
+  String get reportReasonTitle => 'Причина';
+  @override
+  String get reportReasonSpam => 'Спам';
+  @override
+  String get reportReasonHarassment => 'Оскорбления или травля';
+  @override
+  String get reportReasonViolence => 'Насилие или угрозы';
+  @override
+  String get reportReasonSexualContent => 'Сексуальный контент';
+  @override
+  String get reportReasonChildSafety => 'Безопасность детей';
+  @override
+  String get reportReasonOtherIllegal => 'Другое нарушение закона';
+  @override
+  String get reportReasonOther => 'Другое';
+  @override
+  String get reportCommentLabel => 'Комментарий (необязательно)';
+  @override
+  String get reportCommentHint => 'Опишите, что произошло';
+  @override
+  String get reportMessagesTitle => 'Сообщения для жалобы (необязательно)';
+  @override
+  String reportMessagesSelectedCount(int count, int max) =>
+      'Выбрано $count из $max';
+  @override
+  String get reportAddMessages => 'Выбрать сообщения';
+  @override
+  String get reportNoMessagesAvailable =>
+      'Нет текстовых сообщений, которые можно приложить.';
+  @override
+  String get reportMessagesLimitReached =>
+      'Можно приложить не более 10 сообщений.';
+  @override
+  String get reportDisclosure =>
+      'Выбранные тексты сообщений уйдут оператору TwoTins в открытом виде. '
+      'Остальная переписка остаётся зашифрованной. Фото и файлы не '
+      'отправляются. Жалоба хранится 90 дней. Человек о ней не узнает.';
+  @override
+  String get reportPreviewAction => 'Проверить и отправить';
+  @override
+  String get reportPreviewTitle => 'Предпросмотр жалобы';
+  @override
+  String get reportPreviewTarget => 'На кого жалоба';
+  @override
+  String get reportPreviewGroup => 'Группа';
+  @override
+  String get reportPreviewReason => 'Причина';
+  @override
+  String get reportPreviewComment => 'Комментарий';
+  @override
+  String get reportPreviewMessages => 'Сообщения';
+  @override
+  String get reportPreviewNoMessages => 'Сообщения не приложены';
+  @override
+  String get reportMessageTruncated => 'Обрезано до 4000 символов';
+  @override
+  String get reportEditAction => 'Изменить';
+  @override
+  String get reportSubmitAction => 'Отправить жалобу';
+  @override
+  String get reportSentTitle => 'Жалоба отправлена';
+  @override
+  String get reportSentBody =>
+      'Спасибо. Оператор TwoTins рассмотрит жалобу.';
+  @override
+  String reportOfferBlock(String name) => 'Заблокировать $name?';
+  @override
+  String get done => 'Готово';
+  @override
+  String get errReportRateLimited =>
+      'На сегодня лимит жалоб исчерпан. Попробуйте завтра.';
+  @override
+  String get errNotAContact =>
+      'Этот пользователь не в списке контактов и общих групп.';
+  @override
+  String get errAccountSuspended =>
+      'Аккаунт приостановлен за нарушение правил. Войти и зарегистрироваться '
+      'на этот email нельзя.';
+
+  @override
   String get devPasskeyBanner => 'DEV passkey — не для реальных данных';
 }
 

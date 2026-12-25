@@ -348,7 +348,8 @@ class AppDb {
       created_at INTEGER NOT NULL,
       signed_prekey_id INTEGER,
       kyber_prekey_id INTEGER,
-      prekey_id INTEGER
+      prekey_id INTEGER,
+      received_while_blocked INTEGER NOT NULL DEFAULT 0
     )''');
     b.execute('CREATE INDEX deferred_envelopes_by_user '
         'ON deferred_envelopes (user_id)');
@@ -387,6 +388,21 @@ class AppDb {
         'ON attachments (conversation_id)');
     b.execute('CREATE INDEX attachments_by_state '
         'ON attachments (transfer_state)');
+
+    // ---- Blocked users (synced from GET /v1/blocks, independent of contacts
+    // so non-contact shared group members can be blocked too).
+    b.execute('''CREATE TABLE blocked_users (
+      user_id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL DEFAULT '',
+      blocked_at INTEGER NOT NULL
+    )''');
+
+    // ---- Local sync markers (e.g. whether the block list has been synced at
+    // least once for this database).
+    b.execute('''CREATE TABLE sync_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )''');
 
     await b.commit(noResult: true);
   }

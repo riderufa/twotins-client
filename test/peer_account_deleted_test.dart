@@ -81,6 +81,9 @@ void main() {
         if (req.url.path == '/v1/keys/claim') {
           return http.Response(jsonEncode(bob.claimResponse()), 200);
         }
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           return http.Response(
               jsonEncode({'envelopes': inbox, 'has_more': false}), 200);
@@ -152,6 +155,9 @@ void main() {
 
     final mA = Messenger(
       api: apiFor(alice, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           return http.Response(
               jsonEncode({'envelopes': inbox, 'has_more': false}), 200);
@@ -188,6 +194,9 @@ void main() {
 
     final mA = Messenger(
       api: apiFor(alice, (req) async {
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           return http.Response(
               jsonEncode({'envelopes': inbox, 'has_more': false}), 200);
@@ -384,6 +393,9 @@ void main() {
 
       final mA = Messenger(
         api: apiFor(alice, (req) async {
+          if (req.url.path == '/v1/blocks') {
+            return http.Response('{"blocks":[]}', 200);
+          }
           if (req.url.path == '/v1/inbox') {
             return http.Response(
                 jsonEncode({'envelopes': inbox, 'has_more': false}), 200);

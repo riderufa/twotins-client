@@ -198,7 +198,15 @@ void main() {
     expect(find.text('Rename group'), findsNothing);
     expect(find.text('Invite contacts'), findsNothing);
     expect(find.text('Close group'), findsNothing);
-    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    // Non-owner still sees a member menu (Block / Report) for other members,
+    // without owner-only actions.
+    expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('Block'), findsOneWidget);
+    expect(find.text('Report'), findsOneWidget);
+    expect(find.text('Make owner'), findsNothing);
+    expect(find.text('Remove from group'), findsNothing);
   });
 
   testWidgets('GroupInvitesScreen shows pending invite with accept and decline',

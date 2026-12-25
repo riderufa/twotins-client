@@ -17,6 +17,7 @@ import 'attachment_viewer_screen.dart';
 import 'contact_screen.dart';
 import 'error_text.dart';
 import 'group_info_screen.dart';
+import 'report_screen.dart';
 import 'widgets.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -41,6 +42,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _input = TextEditingController();
   bool _sending = false;
+  bool _unblocking = false;
 
   /// The contact of this direct chat, once the conversation is loaded.
   String? _peer;
@@ -448,6 +450,67 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<void> _unblockPeer() async {
+    final peer = _peer;
+    if (peer == null || _unblocking) return;
+    setState(() => _unblocking = true);
+    try {
+      final m = await ref.read(messengerProvider.future);
+      await m?.unblockUser(peer);
+    } on Object catch (e) {
+      if (mounted) _snack(errorText(S.of(context), e));
+    } finally {
+      if (mounted) setState(() => _unblocking = false);
+    }
+  }
+
+  Future<void> _onMessageLongPress(
+    ChatMessage message, {
+    required bool isGroup,
+    required String chatTitle,
+    required Contact? contact,
+    required Map<String, String> memberNames,
+  }) async {
+    final s = S.of(context);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.flag_outlined,
+                  color: Theme.of(ctx).colorScheme.error),
+              title: Text(
+                s.report,
+                style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              ),
+              onTap: () => Navigator.of(ctx).pop('report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action != 'report' || !mounted) return;
+    final targetUserId = isGroup ? message.senderUserId : _peer;
+    if (targetUserId == null) return;
+    final targetUserName = isGroup
+        ? (memberNames[targetUserId] ?? s.unknownMember)
+        : (contact?.displayName ?? '');
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReportScreen(
+          targetUserId: targetUserId,
+          targetUserName: targetUserName,
+          targetGroupId: isGroup ? _groupId : null,
+          targetGroupName: isGroup ? chatTitle : null,
+          conversationId: widget.conversationId,
+          initialMessage: message,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
@@ -475,12 +538,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _maybeMarkRead(hasUnread, ModalRoute.of(context));
 
     final isPeerDeleted = !isGroup && (contact?.isDeleted ?? false);
+    final blockedIds = ref.watch(blockedUserIdsProvider);
+    final isPeerBlocked = !isGroup &&
+        !isPeerDeleted &&
+        ((chat?.isBlocked ?? false) ||
+            (_peer != null && blockedIds.contains(_peer)));
     final title = (chat?.title.isNotEmpty ?? false)
         ? chat!.title
         : (isGroup ? s.groupNameDefault : '');
     final canSend = isGroup
         ? (group?.isActiveMember ?? false)
-        : (_peer != null && !isPeerDeleted);
+        : (_peer != null && !isPeerDeleted && !isPeerBlocked);
 
     return Scaffold(
       appBar: AppBar(
@@ -510,7 +578,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
       body: Column(
         children: [
-          if (contact != null && contact.needsConfirmation)
+          if (contact != null && contact.needsConfirmation && !isPeerBlocked)
             MaterialBanner(
               leading: Icon(keyStateIcon(contact)),
               content: Text(keyBannerText(s, contact)),
@@ -532,7 +600,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       child: Text(s.confirmNewKey)),
               ],
             ),
-          if ((chat?.deferredCount ?? 0) > 0)
+          if ((chat?.deferredCount ?? 0) > 0 && !isPeerBlocked)
             Padding(
               key: const ValueKey('deferred-notice'),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -561,16 +629,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       // confirmation the banner asks for has none.
                       final canResend = !isGroup &&
                           !isPeerDeleted &&
+                          !isPeerBlocked &&
                           m.outgoing &&
                           (m.status == MessageStatus.unreachable ||
                               m.status == MessageStatus.noPqKeys ||
                               (m.status == MessageStatus.blocked &&
                                   !(contact?.needsConfirmation ?? true)));
+                      final canReportMessage = !m.outgoing &&
+                          !isPeerDeleted &&
+                          (isGroup ? m.senderUserId != null : _peer != null);
                       return _Bubble(
                         m,
                         key: ValueKey(m.id),
                         showRead: !isGroup && readReceipts,
                         senderName: senderLabel,
+                        onLongPress: canReportMessage
+                            ? () => _onMessageLongPress(
+                                  m,
+                                  isGroup: isGroup,
+                                  chatTitle: title,
+                                  contact: contact,
+                                  memberNames: memberNames,
+                                )
+                            : null,
                         onResend: canResend ? _sendAgain : null,
                         onDownloadAttachment: m.attachment == null
                             ? null
@@ -584,7 +665,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         onCancelUpload: m.attachment == null
                             ? null
                             : () => _cancelAttachmentUpload(m.attachment!),
-                        onRetryUpload: m.attachment == null || isPeerDeleted
+                        onRetryUpload: m.attachment == null ||
+                                isPeerDeleted ||
+                                isPeerBlocked
                             ? null
                             : () => _retryAttachmentUpload(m.attachment!),
                         onDeleteMessage: () => _deleteMessage(m.id),
@@ -623,6 +706,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 child: Text(
                   s.accountDeletedLabel,
                   textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else if (isPeerBlocked)
+            SafeArea(
+              top: false,
+              child: Container(
+                key: const ValueKey('blocked-user-banner'),
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(s.youBlockedThisPerson)),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: _unblocking ? null : _unblockPeer,
+                      child: _unblocking
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(s.unblockUser),
+                    ),
+                  ],
                 ),
               ),
             )
@@ -751,6 +861,7 @@ class _Bubble extends StatelessWidget {
     super.key,
     required this.showRead,
     this.senderName,
+    this.onLongPress,
     this.onResend,
     this.onDownloadAttachment,
     this.onOpenAttachment,
@@ -762,6 +873,7 @@ class _Bubble extends StatelessWidget {
   final ChatMessage m;
   final bool showRead;
   final String? senderName;
+  final VoidCallback? onLongPress;
 
   /// "Send again" for a held message; null when it has no such action.
   final VoidCallback? onResend;
@@ -798,14 +910,16 @@ class _Bubble extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(
             maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (senderName != null)
@@ -893,6 +1007,7 @@ class _Bubble extends StatelessWidget {
                 ),
             ],
           ),
+        ),
         ),
       ),
     );

@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../chat/chat_providers.dart';
 import '../chat/chat_repository.dart';
 import '../l10n/strings.dart';
+import 'blocked_users_screen.dart';
 import 'error_text.dart';
+import 'report_screen.dart';
 
 /// Group details, member list and role-appropriate actions:
 /// - owner: invite contacts, remove member, transfer ownership, close group
@@ -68,9 +70,13 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
     final m = await ref.read(messengerProvider.future);
     if (m == null || !mounted) return;
     final memberIds = {for (final x in members) x.userId};
+    final blockedIds = await m.repo.blockedUserIds();
     final all = await m.repo.contacts();
     final candidates = all
-        .where((c) => !c.isDeleted && !memberIds.contains(c.userId))
+        .where((c) =>
+            !c.isDeleted &&
+            !blockedIds.contains(c.userId) &&
+            !memberIds.contains(c.userId))
         .toList();
     if (!mounted) return;
     if (candidates.isEmpty) {
@@ -154,6 +160,23 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
     await _run(() => m.closeGroup(widget.groupId));
   }
 
+  Future<void> _blockMember(GroupMember member) async {
+    final name = member.displayName.isEmpty
+        ? S.of(context).unknownMember
+        : member.displayName;
+    if (!await confirmBlockUserDialog(context, name)) return;
+    if (!mounted) return;
+    final m = await ref.read(messengerProvider.future);
+    if (m == null) return;
+    await _run(() => m.blockUser(member.userId));
+  }
+
+  Future<void> _unblockMember(GroupMember member) async {
+    final m = await ref.read(messengerProvider.future);
+    if (m == null) return;
+    await _run(() => m.unblockUser(member.userId));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
@@ -163,6 +186,7 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
     final membersAsync = ref.watch(groupMembersProvider(widget.groupId));
     final members = membersAsync.value ?? const <GroupMember>[];
     final myUserId = ref.watch(messengerProvider).value?.userId;
+    final blockedIds = ref.watch(blockedUserIdsProvider);
 
     final isOwner = group?.isOwner ?? false;
     final isActive = group?.isActiveMember ?? false;
@@ -210,43 +234,98 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                for (final member in members)
-                  ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.person)),
-                    title: Text(member.displayName.isEmpty
-                        ? s.unknownMember
-                        : member.displayName),
-                    subtitle: member.hasDeviceProblem
-                        ? Text(s.memberDeviceProblem,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error))
-                        : Text(member.role == GroupRole.owner
-                            ? s.roleOwner
-                            : s.roleMember),
-                    trailing: isOwner && member.userId != myUserId
-                        ? PopupMenuButton<String>(
-                            enabled: !_busy,
-                            onSelected: (action) {
-                              if (action == 'transfer') {
-                                _transferOwnership(member);
-                              } else if (action == 'remove') {
-                                _removeMember(member);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'transfer',
-                                child: Text(s.transferOwnership),
-                              ),
-                              PopupMenuItem(
-                                value: 'remove',
-                                child: Text(s.removeMember),
-                              ),
-                            ],
-                          )
-                        : null,
-                  ),
+                for (final member in members) ...[
+                  Builder(builder: (context) {
+                    final memberBlocked = blockedIds.contains(member.userId);
+                    final roleLabel = member.role == GroupRole.owner
+                        ? s.roleOwner
+                        : s.roleMember;
+                    return ListTile(
+                      leading: CircleAvatar(
+                        child: Icon(memberBlocked ? Icons.block : Icons.person),
+                      ),
+                      title: Text(member.displayName.isEmpty
+                          ? s.unknownMember
+                          : member.displayName),
+                      subtitle: member.hasDeviceProblem
+                          ? Text(s.memberDeviceProblem,
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error))
+                          : Text(memberBlocked
+                              ? '$roleLabel · ${s.blockedLabel}'
+                              : roleLabel),
+                      trailing: member.userId != myUserId
+                          ? PopupMenuButton<String>(
+                              enabled: !_busy,
+                              onSelected: (action) {
+                                switch (action) {
+                                  case 'transfer':
+                                    _transferOwnership(member);
+                                  case 'remove':
+                                    _removeMember(member);
+                                  case 'block':
+                                    _blockMember(member);
+                                  case 'unblock':
+                                    _unblockMember(member);
+                                  case 'report':
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => ReportScreen(
+                                          targetUserId: member.userId,
+                                          targetUserName: member.displayName,
+                                          targetGroupId: widget.groupId,
+                                          targetGroupName: title,
+                                          conversationId: convId,
+                                        ),
+                                      ),
+                                    );
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                if (isOwner) ...[
+                                  PopupMenuItem(
+                                    value: 'transfer',
+                                    child: Text(s.transferOwnership),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'remove',
+                                    child: Text(s.removeMember),
+                                  ),
+                                ],
+                                PopupMenuItem(
+                                  value: memberBlocked ? 'unblock' : 'block',
+                                  child: Text(memberBlocked
+                                      ? s.unblockUser
+                                      : s.blockUser),
+                                ),
+                                PopupMenuItem(
+                                  value: 'report',
+                                  child: Text(s.report),
+                                ),
+                              ],
+                            )
+                          : null,
+                    );
+                  }),
+                ],
                 const Divider(),
+                ListTile(
+                  leading: Icon(Icons.flag_outlined,
+                      color: Theme.of(context).colorScheme.error),
+                  title: Text(s.reportGroupTitle,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
+                  enabled: !_busy,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReportScreen(
+                        targetGroupId: widget.groupId,
+                        targetGroupName: title,
+                        conversationId: convId,
+                      ),
+                    ),
+                  ),
+                ),
                 if (isActive && !isOwner)
                   ListTile(
                     leading: Icon(Icons.exit_to_app,

@@ -71,6 +71,9 @@ void main() {
       baseUrl: 'https://api.example.test',
       onTokens: (_) async {},
       httpClient: MockClient((req) async {
+        if (req.method == 'GET' && req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.method == 'GET' && req.url.path == '/v1/inbox') {
           final pending =
               entries.where((e) => !acked.contains(e['envelope_id'])).toList();

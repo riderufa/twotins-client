@@ -311,6 +311,8 @@ void main() {
             return json({'groups': []});
           case '/v1/group-invites':
             return json({'invites': []});
+          case '/v1/blocks':
+            return http.Response('{"blocks":[]}', 200);
           case '/v1/inbox':
             return json({'envelopes': [], 'has_more': false});
           case '/v1/keys/count':

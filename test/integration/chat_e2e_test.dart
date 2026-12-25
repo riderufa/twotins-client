@@ -480,6 +480,57 @@ void main() {
     expect(await bobOffPlain.readAsBytes(), docBytes);
     await mB2.deletePreviewFile(bobOffPlain.path);
 
+    // ---- blocking & reporting: Bob blocks Alice, Alice's direct
+    // and group messages are hidden while ACKed, then Bob unblocks Alice and
+    // new messages arrive; Bob files an abuse report and retries idempotently.
+    await mB2.blockUser(alice.userId);
+    expect(await mB2.repo.isBlocked(mB2.repo.db, alice.userId), isTrue);
+
+    final blockedDirectId = await mA.sendText(bob2.userId, 'скрытое личное');
+    await mA.flushOutbox();
+    final blockedGroupId = await mA.sendGroupText(gid, 'скрытое в группе');
+    await mA.flushOutbox();
+
+    expect(await mB2.fetchInbox(), 0);
+    expect(await mB2.repo.message(blockedDirectId), isNull);
+    expect(await mB2.repo.message(blockedGroupId), isNull);
+
+    // Unblock Alice: messages sent during block stay hidden, new ones arrive.
+    await mB2.unblockUser(alice.userId);
+    expect(await mB2.repo.isBlocked(mB2.repo.db, alice.userId), isFalse);
+    expect(await mB2.repo.message(blockedDirectId), isNull);
+    expect(await mB2.repo.message(blockedGroupId), isNull);
+
+    final afterUnblockId = await mA.sendText(bob2.userId, 'после разблокировки');
+    await mA.flushOutbox();
+    expect(await mB2.fetchInbox(), 1);
+    expect((await mB2.repo.message(afterUnblockId))?.body, 'после разблокировки');
+
+    final afterUnblockGrpId =
+        await mA.sendGroupText(gid, 'в группе после разблокировки');
+    await mA.flushOutbox();
+    expect(await mB2.fetchInbox(), 1);
+    expect((await mB2.repo.message(afterUnblockGrpId))?.body,
+        'в группе после разблокировки');
+
+    // Report Alice with a message and retry with the exact same client_report_id.
+    final reportedMsg = (await mB2.repo.message(afterUnblockId))!;
+    final submission = ReportSubmission.create(
+      targetUserId: alice.userId,
+      reason: ReportReason.spam,
+      comment: 'e2e test report',
+      messages: [
+        ReportMessageItem.fromChatMessage(
+          reportedMsg,
+          senderUserId: alice.userId,
+          senderName: 'Алиса',
+        ),
+      ],
+    );
+    final r1 = await mB2.submitReport(submission);
+    final r2 = await mB2.submitReport(submission);
+    expect(r2.reportId, r1.reportId);
+
     // ---- account deletion: Alice deletes her account, Bob receives
     // account_deleted, keeps history, and sending to Alice is closed.
     final aliceId = alice.userId;

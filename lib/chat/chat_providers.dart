@@ -165,6 +165,11 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
         final previewClear =
             messenger.clearExpiredPreviewCache().catchError((Object _) {});
         try {
+          await messenger.syncBlocks();
+        } on Object {
+          // Offline or transient error.
+        }
+        try {
           await messenger.syncContacts();
         } on Object {
           // Offline or transient error.
@@ -530,4 +535,19 @@ final groupMembersProvider = StreamProvider.autoDispose
         ? m.repo.groupMembers(groupId)
         : cur,
   );
+});
+
+final blockedUsersProvider = StreamProvider<List<BlockedUser>>((ref) async* {
+  final m = await ref.watch(messengerProvider.future);
+  if (m == null) return;
+  yield* watchChanges<List<BlockedUser>>(
+    m.repo.changes,
+    m.repo.blockedUsers,
+    (cur, c) async => c.blocks ? m.repo.blockedUsers() : cur,
+  );
+});
+
+final blockedUserIdsProvider = Provider<Set<String>>((ref) {
+  final list = ref.watch(blockedUsersProvider).value ?? const <BlockedUser>[];
+  return {for (final b in list) b.userId};
 });
