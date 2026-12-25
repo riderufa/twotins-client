@@ -224,6 +224,9 @@ class GroupService {
         contact ??= await contacts.refresh(inviteeUserId);
         if (contact == null) throw const SendBlocked('not_a_contact');
         if (contact.isDeleted) throw const SendBlocked('account_deleted');
+        if (await repo.isBlocked(repo.db, inviteeUserId)) {
+          throw const SendBlocked('user_blocked');
+        }
         if (contact.needsConfirmation || contact.deviceId == null) {
           throw const SendBlocked('key_changed');
         }
@@ -1542,6 +1545,8 @@ class GroupService {
 
     if (result == _DecryptOutcome.deferred) {
       await repo.db.transaction((t) async {
+        await repo.markSeen(t, envelopeId);
+        if (await repo.isBlocked(t, senderUserId)) return;
         await repo.deferGroupMessage(
           t,
           envelopeId: envelopeId,
@@ -1554,7 +1559,6 @@ class GroupService {
           ciphertext: ciphertext,
           acceptedAt: acceptedAtStr,
         );
-        await repo.markSeen(t, envelopeId);
       });
       return false;
     }
@@ -1692,7 +1696,7 @@ class GroupService {
       } on SessionNotFoundException {
         continue;
       } on SignalProtocolException {
-        await _storeGroupUndecryptable(
+        final stored = await _storeGroupUndecryptable(
           groupId,
           senderUserId,
           envelopeId,
@@ -1700,9 +1704,9 @@ class GroupService {
           changes,
           deletePending: fromPending,
         );
-        return _DecryptOutcome.visible;
+        return stored ? _DecryptOutcome.visible : _DecryptOutcome.silent;
       } on FormatException {
-        await _storeGroupUndecryptable(
+        final stored = await _storeGroupUndecryptable(
           groupId,
           senderUserId,
           envelopeId,
@@ -1710,7 +1714,7 @@ class GroupService {
           changes,
           deletePending: fromPending,
         );
-        return _DecryptOutcome.visible;
+        return stored ? _DecryptOutcome.visible : _DecryptOutcome.silent;
       }
     }
     // None of the known distribution ids matched: wait for the sender's new SKDM.
@@ -1727,6 +1731,14 @@ class GroupService {
     required Payload payload,
     required DateTime acceptedAt,
   }) async {
+    final senderBlocked = await repo.isBlocked(w.t, senderUserId);
+    // Group rename is a group state event and must be processed even from a
+    // blocked user so group state never diverges. Regular messages, files,
+    // unsupported and hidden payloads from a blocked sender are silently
+    // dropped in the same transaction.
+    if (senderBlocked && payload is! RenamePayload) {
+      return (false, null);
+    }
     final convId = await repo.ensureGroupConversation(w, groupId);
     switch (payload) {
       case GroupTextPayload():
@@ -1851,11 +1863,14 @@ class GroupService {
     bool deletePending = false,
   }) =>
       repo.write(into: changes, (w) async {
-        final convId = await repo.ensureGroupConversation(w, groupId);
         await repo.markSeen(w.t, envelopeId);
         if (deletePending) {
           await repo.deletePendingGroupMessage(w.t, envelopeId);
         }
+        if (await repo.isBlocked(w.t, senderUserId)) {
+          return false;
+        }
+        final convId = await repo.ensureGroupConversation(w, groupId);
         return repo.insertIncoming(
           w,
           ChatMessage(

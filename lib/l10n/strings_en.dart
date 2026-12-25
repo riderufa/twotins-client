@@ -659,5 +659,120 @@ class StringsEn extends S {
       'Could not confirm account deletion. Please try again.';
 
   @override
+  String get blockUser => 'Block';
+  @override
+  String get unblockUser => 'Unblock';
+  @override
+  String get blockedUsersTitle => 'Blocked users';
+  @override
+  String get noBlockedUsers => 'No blocked users.';
+  @override
+  String get blockedLabel => 'Blocked';
+  @override
+  String get youBlockedThisPerson => 'You blocked this person';
+  @override
+  String blockConfirmTitle(String name) => 'Block $name?';
+  @override
+  String blockConfirmBody(String name) =>
+      'You will stop receiving notifications and messages from $name in '
+      'direct chats and shared groups, and their group invites will be '
+      'hidden.\n\n'
+      'Messages sent while they are blocked will not appear even if you '
+      'unblock them later.\n\n'
+      '$name will not be notified. They will remain in shared groups and '
+      'will still receive your messages there.';
+  @override
+  String get errUserBlocked => 'This user is blocked.';
+
+  @override
+  String get report => 'Report';
+  @override
+  String get reportUserTitle => 'Report user';
+  @override
+  String get reportGroupTitle => 'Report group';
+  @override
+  String get reportMessageTitle => 'Report message';
+  @override
+  String get reportReasonTitle => 'Reason';
+  @override
+  String get reportReasonSpam => 'Spam';
+  @override
+  String get reportReasonHarassment => 'Harassment or abuse';
+  @override
+  String get reportReasonViolence => 'Violence or threats';
+  @override
+  String get reportReasonSexualContent => 'Sexual content';
+  @override
+  String get reportReasonChildSafety => 'Child safety';
+  @override
+  String get reportReasonOtherIllegal => 'Other illegal content';
+  @override
+  String get reportReasonOther => 'Other';
+  @override
+  String get reportCommentLabel => 'Comment (optional)';
+  @override
+  String get reportCommentHint => 'Describe what happened';
+  @override
+  String get reportMessagesTitle => 'Messages to include (optional)';
+  @override
+  String reportMessagesSelectedCount(int count, int max) =>
+      '$count of $max selected';
+  @override
+  String get reportAddMessages => 'Select messages';
+  @override
+  String get reportNoMessagesAvailable =>
+      'No text messages available to attach.';
+  @override
+  String get reportMessagesLimitReached =>
+      'You can attach up to 10 messages.';
+  @override
+  String get reportDisclosure =>
+      'Selected message texts will be sent to the TwoTins operator in '
+      'plaintext. The rest of your conversation remains end-to-end '
+      'encrypted. Photos and files are not sent. Reports are stored for '
+      '90 days. The reported person will not be notified.';
+  @override
+  String get reportPreviewAction => 'Review report';
+  @override
+  String get reportPreviewTitle => 'Review report';
+  @override
+  String get reportPreviewTarget => 'Person';
+  @override
+  String get reportPreviewGroup => 'Group';
+  @override
+  String get reportPreviewReason => 'Reason';
+  @override
+  String get reportPreviewComment => 'Comment';
+  @override
+  String get reportPreviewMessages => 'Messages';
+  @override
+  String get reportPreviewNoMessages => 'No messages attached';
+  @override
+  String get reportMessageTruncated => 'Truncated to 4000 characters';
+  @override
+  String get reportEditAction => 'Edit';
+  @override
+  String get reportSubmitAction => 'Send report';
+  @override
+  String get reportSentTitle => 'Report sent';
+  @override
+  String get reportSentBody =>
+      'Thank you. The TwoTins operator will review your report.';
+  @override
+  String reportOfferBlock(String name) => 'Block $name as well?';
+  @override
+  String get done => 'Done';
+  @override
+  String get errReportRateLimited =>
+      'Daily report limit reached. Please try again tomorrow.';
+  @override
+  String get errNotAContact =>
+      'This user is not in your contacts or shared groups.';
+  @override
+  String get errAccountSuspended =>
+      'This account has been suspended for violating the rules. You cannot '
+      'sign in or register with this email.';
+
+  @override
   String get devPasskeyBanner => 'DEV passkey — not for real data';
 }

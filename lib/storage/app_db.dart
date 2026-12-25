@@ -388,6 +388,21 @@ class AppDb {
     b.execute('CREATE INDEX attachments_by_state '
         'ON attachments (transfer_state)');
 
+    // ---- Blocked users (synced from GET /v1/blocks, independent of contacts
+    // so non-contact shared group members can be blocked too).
+    b.execute('''CREATE TABLE blocked_users (
+      user_id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL DEFAULT '',
+      blocked_at INTEGER NOT NULL
+    )''');
+
+    // ---- Local sync markers (e.g. whether the block list has been synced at
+    // least once for this database).
+    b.execute('''CREATE TABLE sync_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )''');
+
     await b.commit(noResult: true);
   }
 

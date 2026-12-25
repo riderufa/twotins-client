@@ -239,11 +239,14 @@ class IncomingProcessor {
 
         await repo.recordDeviceOwner(t, senderDevice, sender);
         await repo.markSeen(t, envelopeId);
+        final senderBlocked = await repo.isBlocked(t, sender);
         switch (p) {
           case SkdmPayload():
             // Accept SKDM only from a current member of p.groupId and only
             // from a device registered under that member in group_member_devices
             // whose recorded key matches the actual session identity key.
+            // Processed even when the sender is blocked so group sender keys
+            // stay in sync.
             if (await repo.isMemberDevice(t, p.groupId, sender, senderDevice)) {
               if (!isContactDevice) {
                 final memberKey = await repo.memberDeviceKey(
@@ -265,7 +268,7 @@ class IncomingProcessor {
               }
             }
           case ReadPayload():
-            if (isContactDevice) {
+            if (isContactDevice && !senderBlocked) {
               await receipts.apply(w, sender, p, acceptedAt);
             }
           case IgnoredPayload() ||
@@ -275,11 +278,11 @@ class IncomingProcessor {
               RenamePayload():
             break;
           case TextPayload():
-            if (isContactDevice) {
+            if (isContactDevice && !senderBlocked) {
               visible = await messages.storeText(w, sender, p, acceptedAt);
             }
           case FilePayload():
-            if (isContactDevice) {
+            if (isContactDevice && !senderBlocked) {
               final stored = await messages.storeFile(w, sender, p, acceptedAt);
               if (stored != null) {
                 visible = true;
@@ -289,18 +292,20 @@ class IncomingProcessor {
           case HiddenPayload():
             // Service/hidden payload with unknown type or version: preserve
             // the decrypted JSON and sender metadata without showing it.
-            await repo.parkEnvelope(
-                t,
-                envelopeId,
-                'direct_hidden',
-                jsonEncode({
-                  'sender_user_id': sender,
-                  'sender_device_id': senderDevice,
-                  'accepted_at': acceptedAt.toUtc().toIso8601String(),
-                  'payload': p.rawJson,
-                }));
+            if (!senderBlocked) {
+              await repo.parkEnvelope(
+                  t,
+                  envelopeId,
+                  'direct_hidden',
+                  jsonEncode({
+                    'sender_user_id': sender,
+                    'sender_device_id': senderDevice,
+                    'accepted_at': acceptedAt.toUtc().toIso8601String(),
+                    'payload': p.rawJson,
+                  }));
+            }
           case UnsupportedPayload():
-            if (isContactDevice) {
+            if (isContactDevice && !senderBlocked) {
               visible = await messages.storeUnsupported(
                   w, sender, envelopeId, p, acceptedAt);
             }
@@ -406,8 +411,11 @@ class IncomingProcessor {
     await beforeDefer?.call();
     var kept = false;
     final visible = await repo.write(into: changes, (w) async {
-      if (markKey) await repo.markKeyMismatch(w, sender, senderDevice, key);
       await repo.markSeen(w.t, envelopeId);
+      if (await repo.isBlocked(w.t, sender)) {
+        return false;
+      }
+      if (markKey) await repo.markKeyMismatch(w, sender, senderDevice, key);
       if (await repo.deferEnvelope(w,
           userId: sender,
           deviceId: senderDevice,
@@ -463,6 +471,7 @@ class IncomingProcessor {
     }
     final users = only != null ? [only] : await repo.usersWithDeferred();
     for (final user in users) {
+      if (await repo.isBlocked(repo.db, user)) continue;
       final c = await repo.contact(user);
       for (final d in await repo.deferredFor(repo.db, user)) {
         if (c != null && d.opensFor(c)) {
@@ -489,7 +498,11 @@ class IncomingProcessor {
     if (!await repo.isDeferred(repo.db, d.envelopeId)) return;
     await repo.write(into: changes, (w) async {
       if (await repo.isDeferred(w.t, d.envelopeId)) {
-        await repo.deferredToUndecryptable(w, d);
+        if (await repo.isBlocked(w.t, d.userId)) {
+          await repo.deleteDeferredPlaceholder(w, d);
+        } else {
+          await repo.deferredToUndecryptable(w, d);
+        }
       }
     });
   }
@@ -510,8 +523,12 @@ class IncomingProcessor {
     final senderDevice = env['sender_device_id'] as String;
     final acceptedAt = DateTime.parse(env['accepted_at'] as String);
     return repo.write(into: changes, (w) async {
+      await repo.markSeen(w.t, envelopeId);
+      if (await repo.isBlocked(w.t, sender)) {
+        if (replay) await repo.takeDeferred(w, envelopeId);
+        return false;
+      }
       if (replay) {
-        await repo.markSeen(w.t, envelopeId);
         if (!await repo.takeDeferred(w, envelopeId)) return false;
         return messages.storeUndecryptable(w, sender, envelopeId, acceptedAt);
       }
@@ -542,7 +559,6 @@ class IncomingProcessor {
               'envelope': env,
             }));
       }
-      await repo.markSeen(w.t, envelopeId);
       final stored =
           await messages.storeUndecryptable(w, sender, envelopeId, acceptedAt);
       if (keyWarning && !warned) {

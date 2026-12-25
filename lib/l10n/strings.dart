@@ -305,6 +305,56 @@ abstract class S {
   String get errFreshAuthRequired;
   String get errDeleteUnconfirmed;
 
+  // ---- blocking, reporting & suspended account
+  String get blockUser;
+  String get unblockUser;
+  String get blockedUsersTitle;
+  String get noBlockedUsers;
+  String get blockedLabel;
+  String get youBlockedThisPerson;
+  String blockConfirmTitle(String name);
+  String blockConfirmBody(String name);
+  String get errUserBlocked;
+
+  String get report;
+  String get reportUserTitle;
+  String get reportGroupTitle;
+  String get reportMessageTitle;
+  String get reportReasonTitle;
+  String get reportReasonSpam;
+  String get reportReasonHarassment;
+  String get reportReasonViolence;
+  String get reportReasonSexualContent;
+  String get reportReasonChildSafety;
+  String get reportReasonOtherIllegal;
+  String get reportReasonOther;
+  String get reportCommentLabel;
+  String get reportCommentHint;
+  String get reportMessagesTitle;
+  String reportMessagesSelectedCount(int count, int max);
+  String get reportAddMessages;
+  String get reportNoMessagesAvailable;
+  String get reportMessagesLimitReached;
+  String get reportDisclosure;
+  String get reportPreviewAction;
+  String get reportPreviewTitle;
+  String get reportPreviewTarget;
+  String get reportPreviewGroup;
+  String get reportPreviewReason;
+  String get reportPreviewComment;
+  String get reportPreviewMessages;
+  String get reportPreviewNoMessages;
+  String get reportMessageTruncated;
+  String get reportEditAction;
+  String get reportSubmitAction;
+  String get reportSentTitle;
+  String get reportSentBody;
+  String reportOfferBlock(String name);
+  String get done;
+  String get errReportRateLimited;
+  String get errNotAContact;
+  String get errAccountSuspended;
+
   // ---- dev mode
   String get devPasskeyBanner;
 }

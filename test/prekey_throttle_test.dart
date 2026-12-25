@@ -30,6 +30,9 @@ void main() {
       baseUrl: 'https://api.example.test',
       httpClient: MockClient((req) async {
         if (req.url.path.startsWith('/v1/keys/')) return keys.handle(req);
+        if (req.url.path == '/v1/blocks') {
+          return http.Response('{"blocks":[]}', 200);
+        }
         if (req.url.path == '/v1/inbox') {
           final page =
               inbox.where((e) => !acked.contains(e['envelope_id'])).toList();

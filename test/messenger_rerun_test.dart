@@ -166,6 +166,9 @@ void main() {
       failGets = [];
       m = Messenger(
         api: _api('bob', (req) async {
+          if (req.url.path == '/v1/blocks') {
+            return http.Response('{"blocks":[]}', 200);
+          }
           if (req.url.path == '/v1/inbox') {
             final n = ++gets;
             // The page as of the moment the request reached the server.

@@ -68,6 +68,8 @@ void main() {
             final body = jsonDecode(req.body) as Map<String, dynamic>;
             posts.add(body);
             return (envelopes ?? accepted)(body);
+          case '/v1/blocks':
+            return http.Response('{"blocks":[]}', 200);
           case '/v1/inbox':
             return _json({
               'envelopes': [

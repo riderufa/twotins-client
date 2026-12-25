@@ -22,6 +22,9 @@ ApiClient _mockInboxApi({
   return ApiClient(
     baseUrl: 'https://api.example.test',
     httpClient: MockClient((req) async {
+      if (req.method == 'GET' && req.url.path == '/v1/blocks') {
+        return http.Response('{"blocks":[]}', 200);
+      }
       if (req.method == 'GET' && req.url.path == '/v1/inbox') {
         final pending = envelopes
             .where((e) => !ackedIds.contains(e['envelope_id']))

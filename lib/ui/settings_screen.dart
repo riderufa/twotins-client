@@ -5,6 +5,7 @@ import '../chat/chat_providers.dart';
 import '../config.dart';
 import '../l10n/strings.dart';
 import 'about_screen.dart';
+import 'blocked_users_screen.dart';
 import 'delete_account_screen.dart';
 import 'widgets.dart';
 
@@ -43,6 +44,15 @@ class SettingsScreen extends ConsumerWidget {
               final m = await ref.read(messengerProvider.future);
               await m?.setReadReceiptsEnabled(value);
             },
+          ),
+          ListTile(
+            title: Text(s.blockedUsersTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const BlockedUsersScreen(),
+              ),
+            ),
           ),
           ListTile(
             title: Text(s.aboutTitle),

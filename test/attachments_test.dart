@@ -1606,6 +1606,9 @@ class _FakeAttachmentServer {
     }
 
     // GET /v1/inbox
+    if (method == 'GET' && path == '/v1/blocks') {
+      return _jsonStream(200, {'blocks': []});
+    }
     if (method == 'GET' && path == '/v1/inbox') {
       return _jsonStream(200, {
         'envelopes': List<Map<String, dynamic>>.from(inboxEnvelopes),

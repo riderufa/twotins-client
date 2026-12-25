@@ -73,6 +73,11 @@ const Map<String, Map<String, _Col>> _v10Tables = {
     'error_code': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 0),
     'created_at': (type: 'INTEGER', notnull: 1, dfltValue: null, pk: 0),
   },
+  'blocked_users': {
+    'user_id': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 1),
+    'display_name': (type: 'TEXT', notnull: 1, dfltValue: "''", pk: 0),
+    'blocked_at': (type: 'INTEGER', notnull: 1, dfltValue: null, pk: 0),
+  },
   'contact_devices': {
     'user_id': (type: 'TEXT', notnull: 1, dfltValue: null, pk: 1),
     'device_id': (type: 'TEXT', notnull: 1, dfltValue: null, pk: 2),
@@ -261,6 +266,10 @@ const Map<String, Map<String, _Col>> _v10Tables = {
     'record': (type: 'BLOB', notnull: 1, dfltValue: null, pk: 0),
     'retired_at': (type: 'INTEGER', notnull: 0, dfltValue: null, pk: 0),
   },
+  'sync_state': {
+    'key': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 1),
+    'value': (type: 'TEXT', notnull: 1, dfltValue: null, pk: 0),
+  },
 };
 
 const Map<String, Map<String, _ExplicitIndex>> _v10ExplicitIndexes = {
@@ -336,6 +345,9 @@ const Map<String, Map<String, _ExplicitIndex>> _v10ExplicitIndexes = {
 const Map<String, List<_AutoIndex>> _v10AutoIndexes = {
   'attachments': [
     (unique: 1, origin: 'pk', columns: 'message_id'),
+  ],
+  'blocked_users': [
+    (unique: 1, origin: 'pk', columns: 'user_id'),
   ],
   'contact_devices': [
     (unique: 1, origin: 'pk', columns: 'user_id,device_id'),
@@ -415,6 +427,9 @@ const Map<String, List<_AutoIndex>> _v10AutoIndexes = {
     (unique: 1, origin: 'pk', columns: 'address'),
   ],
   'signed_prekeys': [],
+  'sync_state': [
+    (unique: 1, origin: 'pk', columns: 'key'),
+  ],
 };
 
 const Map<String, _Trigger> _v10Triggers = {

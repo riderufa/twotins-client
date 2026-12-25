@@ -92,6 +92,8 @@ void main() {
                   'envelopes': [],
                 }),
                 201);
+          case '/v1/blocks':
+            return http.Response('{"blocks":[]}', 200);
           case '/v1/inbox':
             final batch = List<Map<String, dynamic>>.from(inbox);
             inbox.clear();

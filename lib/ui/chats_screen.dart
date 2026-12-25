@@ -157,6 +157,7 @@ class _ChatTile extends StatelessWidget {
       ChatMessage(:final body) => body,
     };
     final isDeleted = c != null && c.isDeleted;
+    final isBlocked = !isDeleted && chat.isBlocked;
     final title = chat.title.isNotEmpty
         ? chat.title
         : (chat.isGroup ? s.groupNameDefault : '');
@@ -164,18 +165,24 @@ class _ChatTile extends StatelessWidget {
         ? (preview.isEmpty
             ? s.accountDeletedLabel
             : '${s.accountDeletedLabel} · $preview')
-        : preview;
+        : isBlocked
+            ? (preview.isEmpty
+                ? s.blockedLabel
+                : '${s.blockedLabel} · $preview')
+            : preview;
     return ListTile(
       leading: CircleAvatar(
         child: chat.isGroup
             ? const Icon(Icons.group)
             : isDeleted
                 ? const Icon(Icons.person_off_outlined)
-                : Text(_initials(title)),
+                : isBlocked
+                    ? const Icon(Icons.block)
+                    : Text(_initials(title)),
       ),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(subtitleText, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: c != null && c.needsConfirmation
+      trailing: c != null && c.needsConfirmation && !isBlocked
           ? Tooltip(
               message: keyBannerText(s, c),
               child: Icon(keyStateIcon(c), color: scheme.error))

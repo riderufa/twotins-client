@@ -38,6 +38,7 @@ String? errorText(S s, Object e) {
       'key_changed' => s.statusBlocked,
       'no_pq_keys' => s.statusNoPqKeys,
       'account_deleted' => s.accountDeletedLabel,
+      'user_blocked' => s.errUserBlocked,
       _ => s.errUnknown,
     };
   }
@@ -74,6 +75,8 @@ String? errorText(S s, Object e) {
       'attachment_expired' || 'attachment_not_found' => s.attachmentExpired,
       'attachment_not_ready' => s.errAttachmentNotReady,
       'fresh_auth_required' => s.errFreshAuthRequired,
+      'account_suspended' => s.errAccountSuspended,
+      'not_a_contact' => s.errNotAContact,
       'client_update_required' => s.updateRequiredBody,
       'session_revoked' ||
       'refresh_reused' ||

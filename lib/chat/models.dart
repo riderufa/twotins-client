@@ -856,11 +856,39 @@ class ChatMessage {
       };
 }
 
+/// A user blocked by this account (`blocked_users` table, synced from
+/// `GET /v1/blocks`). Stored independently of `contacts` so non-contact
+/// shared group members can be blocked as well.
+class BlockedUser {
+  const BlockedUser({
+    required this.userId,
+    required this.displayName,
+    required this.blockedAt,
+  });
+
+  factory BlockedUser.fromRow(Map<String, Object?> r) => BlockedUser(
+        userId: r['user_id'] as String,
+        displayName: r['display_name'] as String? ?? '',
+        blockedAt:
+            DateTime.fromMillisecondsSinceEpoch(r['blocked_at'] as int),
+      );
+
+  factory BlockedUser.fromJson(Map<String, dynamic> j) => BlockedUser(
+        userId: j['user_id'] as String,
+        displayName: j['display_name'] as String? ?? '',
+        blockedAt: DateTime.parse(j['blocked_at'] as String).toLocal(),
+      );
+
+  final String userId;
+  final String displayName;
+  final DateTime blockedAt;
+}
+
 /// A conversation with what the chat list shows: the contact (direct) or
 /// group, and the latest message.
 class ChatSummary {
   const ChatSummary(this.conversation, this.contact, this.last,
-      {this.group, this.deferredCount = 0});
+      {this.group, this.deferredCount = 0, this.isBlocked = false});
   final Conversation conversation;
 
   /// The contact of a direct conversation.
@@ -873,6 +901,9 @@ class ChatSummary {
   /// Envelopes of a direct chat kept under a key the user has not confirmed
   /// ([MessageStatus.deferred]).
   final int deferredCount;
+
+  /// Whether the peer of a direct conversation is currently blocked.
+  final bool isBlocked;
 
   String get id => conversation.id;
   bool get isGroup => conversation.kind == ConversationKind.group;
