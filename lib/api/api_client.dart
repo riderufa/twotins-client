@@ -180,6 +180,7 @@ class ApiClient {
     this.timeout = const Duration(seconds: 20),
     this.clientVersion = appVersion,
     this.onUpdateRequired,
+    this.onSessionLost,
   })  : _http = httpClient ?? http.Client(),
         _now = clock ?? DateTime.now;
 
@@ -187,6 +188,12 @@ class ApiClient {
   final Duration timeout;
   final String clientVersion;
   final void Function()? onUpdateRequired;
+
+  /// Called when the server definitively rejects the active session
+  /// (`session_revoked`, `refresh_reused`, `refresh_invalid`, …) while
+  /// [preserveSessionOn401] is `false`. Not called on explicit sign-out,
+  /// account switch, or stale requests from a previous session.
+  final void Function(String userId, String sessionId)? onSessionLost;
   final TokenSink _onTokens;
   final http.Client _http;
   final DateTime Function() _now;
@@ -367,6 +374,13 @@ class ApiClient {
         throw SessionReplacedException(
             hasSession: _hasSessionFor(expectedUserId));
       }
+      if (e.fromServer &&
+          e.isSessionTerminal &&
+          !preserveSessionOn401 &&
+          cur != null &&
+          _sessionEpoch == epoch) {
+        onSessionLost?.call(cur.userId, cur.sessionId);
+      }
       rethrow;
     }
   }
@@ -392,9 +406,17 @@ class ApiClient {
       if (expectedUserId != null && _tokens?.userId != expectedUserId) {
         throw SessionReplacedException(hasSession: false);
       }
-      if (e.status == 401 && (_tokens == null || _sessionEpoch != epoch)) {
+      final cur = _tokens;
+      if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
         throw SessionReplacedException(
             hasSession: _hasSessionFor(expectedUserId));
+      }
+      if (e.fromServer &&
+          e.isSessionTerminal &&
+          !preserveSessionOn401 &&
+          cur != null &&
+          _sessionEpoch == epoch) {
+        onSessionLost?.call(cur.userId, cur.sessionId);
       }
       rethrow;
     }
@@ -484,7 +506,18 @@ class ApiClient {
             hasSession: _hasSessionFor(expectedUserId));
       }
       if (e.status == 401 && !preserveSessionOn401) {
-        await setSession(null);
+        try {
+          await setSession(null);
+        } on Object {
+          // Storage write failed; still clear in-memory tokens if no newer
+          // session took over so onSessionLost can transition out of chats.
+          if (identical(_tokens, current)) {
+            restore(null);
+          }
+        }
+        if (_tokens == null) {
+          onSessionLost?.call(current.userId, current.sessionId);
+        }
       }
       rethrow;
     }
@@ -558,6 +591,10 @@ class _ScopedApiClient implements ApiClient {
 
   @override
   void Function()? get onUpdateRequired => _parent.onUpdateRequired;
+
+  @override
+  void Function(String userId, String sessionId)? get onSessionLost =>
+      _parent.onSessionLost;
 
   @override
   http.Client get httpClient => _parent.httpClient;

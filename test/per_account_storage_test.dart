@@ -33,6 +33,7 @@ import 'support/test_db.dart';
 class _MultiPasskeys implements PasskeyGateway {
   String? nextCreateHandle;
   String? nextLoginHandle;
+  Completer<void>? getGate;
   int creates = 0;
   int gets = 0;
 
@@ -45,6 +46,8 @@ class _MultiPasskeys implements PasskeyGateway {
   @override
   Future<Map<String, dynamic>> get(Map<String, dynamic> options) async {
     gets++;
+    final gate = getGate;
+    if (gate != null) await gate.future;
     return {
       'id': 'cred-$gets',
       'type': 'public-key',
@@ -76,6 +79,7 @@ class _MultiAccountServer {
   bool failNextDeviceAlreadyBound = false;
   bool replaceNeedsFreshAuth = false;
   bool forceLoginUnbound = false;
+  Future<http.Response?> Function(http.Request req)? overrideHandler;
 
   int _seq = 0;
 
@@ -105,6 +109,8 @@ class _MultiAccountServer {
 
   late final client = MockClient((req) async {
     requests.add(req);
+    final custom = await overrideHandler?.call(req);
+    if (custom != null) return custom;
     final body = req.body.isEmpty
         ? <String, dynamic>{}
         : jsonDecode(req.body) as Map<String, dynamic>;
@@ -222,9 +228,15 @@ class _FlakyStore implements KeyValueStore {
   _FlakyStore(this.inner);
   final MemoryStore inner;
   final failDeleteKeys = <String>{};
+  final failReadKeys = <String>{};
 
   @override
-  Future<String?> read(String key) => inner.read(key);
+  Future<String?> read(String key) async {
+    if (failReadKeys.contains(key)) {
+      throw StateError('simulated keystore read failure for $key');
+    }
+    return inner.read(key);
+  }
 
   @override
   Future<void> write(String key, String? value) async {
@@ -1185,7 +1197,7 @@ void main() {
     });
 
     test('late onSessionLost from closing messenger A does not sign out B '
-        'or a newer session of A', () async {
+        'or a newer session of A (matching production wiring)', () async {
       final handleA = _b64u([0x01, 0x0A]);
       final handleB = _b64u([0x02, 0x0B]);
 
@@ -1198,7 +1210,9 @@ void main() {
         ..nextRegisterHandle = handleA;
       await auth.createAccount('rt-A', 'Alice');
       await waitFor(c, AuthStage.ready);
-      final sessA1 = c.read(apiClientProvider).tokens!.sessionId;
+      // Capture the real onSessionLost callback wired by messengerProvider.
+      final mA1 = (await c.read(messengerProvider.future))!;
+      final oldMessengerOnSessionLost = mA1.onSessionLost!;
 
       // Switch to B.
       await auth.signOut();
@@ -1209,27 +1223,28 @@ void main() {
       await auth.createAccount('rt-B', 'Bob');
       await waitFor(c, AuthStage.ready);
 
-      // Late onSessionLost from A must NOT affect B.
-      await auth.onSessionLost(expectedUserId: 'uA', expectedSessionId: sessA1);
+      // Late onSessionLost from A's disposed messenger (and direct call with
+      // expectedUserId only, as messengerProvider invokes it) must NOT affect B.
+      await oldMessengerOnSessionLost();
+      await auth.onSessionLost(expectedUserId: 'uA');
       expect(c.read(authProvider).stage, AuthStage.ready);
       expect(c.read(authProvider).userId, 'uB');
 
-      // Switch back to A (new session sessA2).
+      // Switch back to A (new messenger mA2, new session).
       await auth.signOut();
       await waitFor(c, AuthStage.signedOut);
       passkeys.nextLoginHandle = handleA;
       await auth.signIn();
       await waitFor(c, AuthStage.ready);
-      final sessA2 = c.read(apiClientProvider).tokens!.sessionId;
-      expect(sessA2, isNot(sessA1));
+      final mA2 = (await c.read(messengerProvider.future))!;
 
-      // Late onSessionLost from A's OLD session sessA1 must NOT sign out sessA2.
-      await auth.onSessionLost(expectedUserId: 'uA', expectedSessionId: sessA1);
+      // Late onSessionLost from A's OLD disposed messenger must NOT sign out mA2.
+      await oldMessengerOnSessionLost();
       expect(c.read(authProvider).stage, AuthStage.ready);
       expect(c.read(authProvider).userId, 'uA');
 
-      // Matching session DOES sign out.
-      await auth.onSessionLost(expectedUserId: 'uA', expectedSessionId: sessA2);
+      // Active messenger's onSessionLost DOES sign out A.
+      await mA2.onSessionLost!();
       expect(c.read(authProvider).stage, AuthStage.signedOut);
       expect(c.read(authProvider).signedOutReason, SignedOutReason.sessionEnded);
     });
@@ -1393,6 +1408,578 @@ void main() {
       expect(await kv.read('e2ee.keys.active'), isNull);
       expect(await AuthStore(kv).loadDevice('uA'), isNotNull);
       expect(await kA.active(), isNotNull);
+    });
+  });
+
+  group('round 1 fixes: terminal session loss and device setup isolation', () {
+    test('swallowed terminal refresh failure in InboxReceiver ACK still signs '
+        'out via messengerProvider and keeps outbox intact', () async {
+      final handleA = _b64u([0x31, 0x32, 0x33]);
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      await auth.createAccount('rt-A', 'Alice');
+      await waitFor(c, AuthStage.ready);
+
+      final mA = (await c.read(messengerProvider.future))!;
+      await mA.syncBlocks();
+
+      // Seed a pending outbox message that must stay pending.
+      await mA.repo.upsertContact({
+        'user_id': 'peer1',
+        'display_name': 'Peer',
+        'devices': [],
+      });
+      await mA.repo.write((w) async {
+        await mA.repo.ensureDirect(w, 'peer1');
+        await mA.repo.saveOutgoing(
+          w,
+          ChatMessage(
+            id: 'msg-keep-pending',
+            conversationId: Conversation.directId('peer1'),
+            outgoing: true,
+            body: 'must stay queued',
+            sentAt: DateTime.utc(2026, 12, 25),
+            status: MessageStatus.pending,
+          ),
+        );
+        await w.t.insert('outbox', {
+          'client_message_id': 'cm-keep',
+          'message_id': 'msg-keep-pending',
+          'peer': 'peer1',
+          'device_id': 'dev-peer1',
+          'ciphertext': Uint8List.fromList([7, 8, 9]),
+          'created_at': DateTime.utc(2026, 12, 25).millisecondsSinceEpoch,
+          'silent': 0,
+        });
+      });
+
+      // Next /v1/inbox returns one parkable envelope (so ack is non-empty)
+      // followed by a malformed envelope that throws during parsing, causing
+      // InboxReceiver's catch block to run best-effort /v1/inbox/ack (whose
+      // error is swallowed!). /v1/inbox/ack hits session_expired -> refresh ->
+      // 401 refresh_reused.
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/inbox') {
+          return _MultiAccountServer._json(200, {
+            'envelopes': [
+              {
+                'envelope_id': 'env-ok',
+                'kind': 'future_kind',
+                'sender_user_id': 'peer1',
+              },
+              {
+                // Missing envelope_id -> TypeError in InboxReceiver loop.
+                'kind': 'direct',
+              },
+            ],
+            'has_more': false,
+          });
+        }
+        if (req.url.path == '/v1/inbox/ack') {
+          return _MultiAccountServer._err(401, 'session_expired');
+        }
+        if (req.url.path == '/v1/session/refresh') {
+          return _MultiAccountServer._err(401, 'refresh_reused');
+        }
+        return null;
+      };
+
+      // InboxReceiver rethrows the parse error (NOT the swallowed ACK 401).
+      await expectLater(mA.fetchInbox(), throwsA(isA<TypeError>()));
+
+      // Even though ACK's terminal refresh error was swallowed, ApiClient's
+      // onSessionLost transitioned the app to signedOut(sessionEnded)!
+      final st = await waitFor(c, AuthStage.signedOut);
+      expect(st.signedOutReason, SignedOutReason.sessionEnded);
+
+      // Re-sign in and verify the outbox row is still pending and intact.
+      server.overrideHandler = null;
+      passkeys.nextLoginHandle = handleA;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+      final mA2 = (await c.read(messengerProvider.future))!;
+      expect((await mA2.repo.message('msg-keep-pending'))?.status,
+          MessageStatus.pending);
+      expect((await mA2.repo.outbox()).map((e) => e.messageId),
+          ['msg-keep-pending']);
+    });
+
+    test('concurrent terminal refusals produce a single signedOut transition, '
+        'normal signOut does not set sessionEnded, and preserveSessionOn401 '
+        'does not trigger ApiClient.onSessionLost', () async {
+      final handleA = _b64u([0x41, 0x42, 0x43]);
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      await auth.createAccount('rt-A', 'Alice');
+      await waitFor(c, AuthStage.ready);
+
+      // 1. Normal sign-out must NOT trigger sessionEnded.
+      await auth.signOut();
+      final afterSignOut = await waitFor(c, AuthStage.signedOut);
+      expect(afterSignOut.signedOutReason, isNull);
+
+      // Sign back in for concurrent refusal test.
+      passkeys.nextLoginHandle = handleA;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+
+      // 2. While preserveSessionOn401 is true (deletion/reconciliation), a 401
+      // does NOT trigger ApiClient.onSessionLost.
+      final api = c.read(apiClientProvider);
+      api.preserveSessionOn401 = true;
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/me' || req.url.path == '/v1/session/refresh') {
+          return _MultiAccountServer._err(401, 'session_revoked');
+        }
+        return null;
+      };
+      await expectLater(api.authGet('/v1/me'), throwsA(isA<ApiException>()));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      api.preserveSessionOn401 = false;
+
+      // 3. Multiple concurrent terminal 401s produce exactly ONE transition to
+      // AuthStage.signedOut(sessionEnded).
+      var signedOutTransitions = 0;
+      final sub = c.listen<AuthState>(authProvider, (prev, next) {
+        if (prev?.stage != AuthStage.signedOut &&
+            next.stage == AuthStage.signedOut) {
+          signedOutTransitions++;
+        }
+      });
+      addTearDown(sub.close);
+
+      final accountApi = api.forAccount('uA');
+      await Future.wait([
+        accountApi.authGet('/v1/me').catchError((Object _) => <String, dynamic>{}),
+        accountApi.authGet('/v1/me').catchError((Object _) => <String, dynamic>{}),
+        accountApi.authGet('/v1/me').catchError((Object _) => <String, dynamic>{}),
+      ]);
+      final st = await waitFor(c, AuthStage.signedOut);
+      expect(st.signedOutReason, SignedOutReason.sessionEnded);
+      expect(signedOutTransitions, 1);
+    });
+
+    test('late terminal refusal on A in-flight refresh after switching to B '
+        'does not sign out B', () async {
+      final handleA = _b64u([0x51, 0x52, 0x53]);
+      final handleB = _b64u([0x54, 0x55, 0x56]);
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      await auth.createAccount('rt-A', 'Alice');
+      await waitFor(c, AuthStage.ready);
+
+      final refreshStarted = Completer<void>();
+      final releaseRefresh = Completer<void>();
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/session/refresh') {
+          if (!refreshStarted.isCompleted) refreshStarted.complete();
+          await releaseRefresh.future;
+          return _MultiAccountServer._err(401, 'refresh_reused');
+        }
+        return null;
+      };
+
+      final accountApiA = c.read(apiClientProvider).forAccount('uA');
+      final refreshFuture = accountApiA.refresh();
+      await refreshStarted.future;
+
+      // Sign out A and register/sign into B while A's refresh is in flight.
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      server
+        ..nextRegisterUserId = 'uB'
+        ..nextRegisterHandle = handleB;
+      await auth.createAccount('rt-B', 'Bob');
+      await waitFor(c, AuthStage.ready);
+
+      // A's refresh now receives 401 refresh_reused.
+      releaseRefresh.complete();
+      await expectLater(refreshFuture, throwsA(isA<SessionReplacedException>()));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // B is still signed in and ready!
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'uB');
+    });
+
+    test('storage read failure inside onSessionLost still signs out without '
+        'wiping local data', () async {
+      final flaky = _FlakyStore(kv);
+      final handleA = _b64u([0x61, 0x62, 0x63]);
+      final c = makeContainer(store: flaky);
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      await auth.createAccount('rt-A', 'Alice');
+      await waitFor(c, AuthStage.ready);
+      await kv.write('db.key.uA', 'secret-db-key-uA');
+
+      // Fail reading auth.pending_deletion during onSessionLost.
+      flaky.failReadKeys.add('auth.pending_deletion');
+      await auth.onSessionLost(expectedUserId: 'uA');
+
+      expect(c.read(authProvider).stage, AuthStage.signedOut);
+      expect(c.read(authProvider).signedOutReason, SignedOutReason.sessionEnded);
+      expect(c.read(apiClientProvider).tokens, isNull);
+      // Local account data was NOT wiped!
+      flaky.failReadKeys.clear();
+      expect(await kv.read('db.key.uA'), 'secret-db-key-uA');
+      expect(await AuthStore(kv).loadDevice('uA'), isNotNull);
+      expect(await DeviceKeyStore(kv, 'uA').active(), isNotNull);
+    });
+
+    test('late 201 and late error of POST /v1/devices for A after switching '
+        'to B leave B storage, session, and screen untouched and preserve A '
+        'pending keys', () async {
+      final handleA = _b64u([0x71, 0x72, 0x73]);
+      final handleB = _b64u([0x74, 0x75, 0x76]);
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      // Register B first so B has a known device & keys.
+      server
+        ..nextRegisterUserId = 'uB'
+        ..nextRegisterHandle = handleB;
+      await auth.createAccount('rt-B', 'Bob');
+      final readyB = await waitFor(c, AuthStage.ready);
+      final devB = readyB.deviceId!;
+      final keyB = (await DeviceKeyStore(kv, 'uB').active())!.identityPublicKey;
+
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+
+      // Hold POST /v1/devices for A.
+      final devAStarted = Completer<void>();
+      final releaseDevA = Completer<http.Response>();
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/devices' &&
+            (req.headers['Authorization'] ?? '').contains('acc-uA-')) {
+          if (!devAStarted.isCompleted) devAStarted.complete();
+          return releaseDevA.future;
+        }
+        return null;
+      };
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      final createAFuture = auth.createAccount('rt-A', 'Alice');
+      await devAStarted.future;
+      final pendingAKey =
+          (await DeviceKeyStore(kv, 'uA').pendingOrGenerate()).identityPublicKey;
+
+      // Sign out A and sign back into B while A's /v1/devices is still hanging.
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleB;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+      final sessionB = c.read(apiClientProvider).tokens;
+
+      // Now A's late 201 arrives!
+      releaseDevA.complete(_MultiAccountServer._json(201, {
+        'device_id': 'dev-A-late',
+        'device_secret': 'sec-A-late',
+      }));
+      await createAFuture;
+
+      // B is 100% untouched; A's pending keys are preserved.
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'uB');
+      expect(c.read(authProvider).deviceId, devB);
+      expect(c.read(apiClientProvider).tokens, same(sessionB));
+      expect((await AuthStore(kv).loadDevice('uB'))?.deviceId, devB);
+      expect((await DeviceKeyStore(kv, 'uB').active())!.identityPublicKey, keyB);
+      expect(await AuthStore(kv).loadDevice('uA'), isNull);
+      expect((await DeviceKeyStore(kv, 'uA').pendingOrGenerate()).identityPublicKey,
+          pendingAKey);
+
+      // Now test late error (device_already_bound) on POST /v1/devices for A.
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      final devAErrStarted = Completer<void>();
+      final releaseDevAErr = Completer<http.Response>();
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/devices' &&
+            (req.headers['Authorization'] ?? '').contains('acc-uA-')) {
+          if (!devAErrStarted.isCompleted) devAErrStarted.complete();
+          return releaseDevAErr.future;
+        }
+        return null;
+      };
+      passkeys.nextLoginHandle = handleA;
+      final signInAFuture = auth.signIn();
+      await devAErrStarted.future;
+
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleB;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+
+      releaseDevAErr.complete(_MultiAccountServer._err(409, 'device_already_bound'));
+      await signInAFuture;
+
+      // B is still ready and untouched!
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'uB');
+      expect(c.read(authProvider).error, isNull);
+      expect((await AuthStore(kv).loadDevice('uB'))?.deviceId, devB);
+    });
+
+    test('late success and late error of replaceDevice for A (including during '
+        'fresh_auth_required passkey) after switching to B leave B untouched',
+        () async {
+      final handleA = _b64u([0x81, 0x82, 0x83]);
+      final handleB = _b64u([0x84, 0x85, 0x86]);
+      server.handleToUser[canonicalUserHandle(handleA)!] = 'uA';
+      server.devices['uA'] =
+          (id: 'dev-A-other', secret: 'sec-other', identityKey: 'k-other');
+
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      // Register B first.
+      server
+        ..nextRegisterUserId = 'uB'
+        ..nextRegisterHandle = handleB;
+      await auth.createAccount('rt-B', 'Bob');
+      final readyB = await waitFor(c, AuthStage.ready);
+      final devB = readyB.deviceId!;
+      final keyB = (await DeviceKeyStore(kv, 'uB').active())!.identityPublicKey;
+
+      // Sign out B, sign into A -> deviceConflict.
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleA;
+      await auth.signIn();
+      await waitFor(c, AuthStage.deviceConflict);
+
+      // 1. Hold POST /v1/devices/replace for A, switch to B, then release 201.
+      final replaceStarted = Completer<void>();
+      final releaseReplace = Completer<http.Response>();
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/devices/replace' &&
+            (req.headers['Authorization'] ?? '').contains('acc-uA-')) {
+          if (!replaceStarted.isCompleted) replaceStarted.complete();
+          return releaseReplace.future;
+        }
+        return null;
+      };
+
+      final replaceFuture = auth.replaceDevice();
+      await replaceStarted.future;
+
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleB;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+
+      releaseReplace.complete(_MultiAccountServer._json(201, {
+        'device_id': 'dev-A-replaced-late',
+        'device_secret': 'sec-A-replaced-late',
+        'replaced_device_id': 'dev-A-other',
+      }));
+      await replaceFuture;
+
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'uB');
+      expect(c.read(authProvider).deviceId, devB);
+      expect((await AuthStore(kv).loadDevice('uB'))?.deviceId, devB);
+      expect((await DeviceKeyStore(kv, 'uB').active())!.identityPublicKey, keyB);
+      expect(await AuthStore(kv).loadDevice('uA'), isNull);
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('uA')), isNotNull);
+
+      // 2. fresh_auth_required: passkey prompt for A is open while session
+      // switches to B -> extra session for A is revoked and B stays untouched.
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      server.overrideHandler = null;
+      server.replaceNeedsFreshAuth = true;
+      passkeys.nextLoginHandle = handleA;
+      await auth.signIn();
+      await waitFor(c, AuthStage.deviceConflict);
+
+      final passkeyGate = Completer<void>();
+      passkeys.getGate = passkeyGate;
+      final replaceFuture2 = auth.replaceDevice();
+      // Wait until passkey.get() is awaiting passkeyGate.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // Switch to B while A's passkey prompt is still open.
+      passkeys.getGate = null;
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleB;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+      final loggedOutBefore = server.loggedOutTokens.length;
+
+      // Now A's passkey prompt resolves with A's handle!
+      passkeys.nextLoginHandle = handleA;
+      passkeyGate.complete();
+      await replaceFuture2;
+
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'uB');
+      expect((await AuthStore(kv).loadDevice('uB'))?.deviceId, devB);
+      // Extra fresh session created for A was logged out on the server.
+      expect(server.loggedOutTokens.skip(loggedOutBefore),
+          contains(startsWith('acc-uA-')));
+
+      // 3. Late error (409 device_already_bound) on POST /v1/devices/replace
+      // for A after switching to B leaves B untouched.
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      server.overrideHandler = null;
+      passkeys.nextLoginHandle = handleA;
+      await auth.signIn();
+      await waitFor(c, AuthStage.deviceConflict);
+
+      final replaceErrStarted = Completer<void>();
+      final releaseReplaceErr = Completer<http.Response>();
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/devices/replace' &&
+            (req.headers['Authorization'] ?? '').contains('acc-uA-')) {
+          if (!replaceErrStarted.isCompleted) replaceErrStarted.complete();
+          return releaseReplaceErr.future;
+        }
+        return null;
+      };
+      final replaceErrFuture = auth.replaceDevice();
+      await replaceErrStarted.future;
+
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleB;
+      await auth.signIn();
+      await waitFor(c, AuthStage.ready);
+
+      releaseReplaceErr.complete(
+          _MultiAccountServer._err(409, 'device_already_bound'));
+      await replaceErrFuture;
+
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'uB');
+      expect(c.read(authProvider).error, isNull);
+      expect((await AuthStore(kv).loadDevice('uB'))?.deviceId, devB);
+    });
+
+    test('late POST /v1/devices response from session A1 does not overwrite a '
+        'newer session A2 of the same account A', () async {
+      final handleA = _b64u([0x91, 0x92, 0x93]);
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      final devA1Started = Completer<void>();
+      final releaseDevA1 = Completer<http.Response>();
+      var devCalls = 0;
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/devices') {
+          devCalls++;
+          if (devCalls == 1) {
+            devA1Started.complete();
+            return releaseDevA1.future;
+          }
+        }
+        return null;
+      };
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      final createA1Future = auth.createAccount('rt-A', 'Alice');
+      await devA1Started.future;
+
+      // Sign out A1 and immediately sign back in as A2 (which registers devA2).
+      await auth.signOut();
+      await waitFor(c, AuthStage.signedOut);
+      passkeys.nextLoginHandle = handleA;
+      await auth.signIn();
+      final readyA2 = await waitFor(c, AuthStage.ready);
+      final devA2 = readyA2.deviceId!;
+      final sessionA2 = c.read(apiClientProvider).tokens;
+
+      // Now the stale 201 from A1 arrives!
+      releaseDevA1.complete(_MultiAccountServer._json(201, {
+        'device_id': 'dev-A1-stale',
+        'device_secret': 'sec-A1-stale',
+      }));
+      await createA1Future;
+
+      // A2's device, session, and state are completely untouched!
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).deviceId, devA2);
+      expect(c.read(apiClientProvider).tokens, same(sessionA2));
+      expect((await AuthStore(kv).loadDevice('uA'))?.deviceId, devA2);
+    });
+
+    test('terminal 401 during active deleteAccount() does not interfere with '
+        'deletion', () async {
+      final handleA = _b64u([0xA4, 0xA5, 0xA6]);
+      final c = makeContainer();
+      await waitFor(c, AuthStage.signedOut);
+      final auth = c.read(authProvider.notifier);
+
+      server
+        ..nextRegisterUserId = 'uA'
+        ..nextRegisterHandle = handleA;
+      await auth.createAccount('rt-A', 'Alice');
+      await waitFor(c, AuthStage.ready);
+
+      final deleteStarted = Completer<void>();
+      final releaseDelete = Completer<http.Response>();
+      server.overrideHandler = (req) async {
+        if (req.url.path == '/v1/me/delete') {
+          deleteStarted.complete();
+          return releaseDelete.future;
+        }
+        if (req.url.path == '/v1/me') {
+          return _MultiAccountServer._err(401, 'session_revoked');
+        }
+        return null;
+      };
+
+      passkeys.nextLoginHandle = handleA;
+      final deleteFuture = auth.deleteAccount();
+      await deleteStarted.future;
+
+      // Concurrent background request hits 401 session_revoked while delete is
+      // running: preserveSessionOn401 + _deletingAccount keep it from
+      // disturbing deletion.
+      await expectLater(
+        c.read(apiClientProvider).forAccount('uA').authGet('/v1/me'),
+        throwsA(isA<ApiException>()),
+      );
+
+      releaseDelete.complete(http.Response('', 204));
+      expect(await deleteFuture, isTrue);
+      expect(c.read(authProvider).stage, AuthStage.signedOut);
+      expect(
+          c.read(authProvider).signedOutReason, SignedOutReason.accountDeleted);
     });
   });
 }

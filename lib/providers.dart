@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'api/api_client.dart';
+import 'auth/auth_controller.dart';
 import 'auth/dev_passkey.dart';
 import 'auth/passkeys.dart';
 import 'chat/push.dart';
@@ -191,6 +192,17 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     clock: ref.watch(clockProvider),
     onUpdateRequired: () =>
         ref.read(updateRequiredProvider.notifier).markRequired(),
+    onSessionLost: (userId, sessionId) {
+      unawaited(
+        ref
+            .read(authProvider.notifier)
+            .onSessionLost(
+              expectedUserId: userId,
+              expectedSessionId: sessionId,
+            )
+            .catchError((Object _) {}),
+      );
+    },
   );
 });
 

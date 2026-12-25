@@ -100,6 +100,8 @@ class AuthController extends Notifier<AuthState> {
   DateTime Function() get _now => ref.read(clockProvider);
   static const _uuid = Uuid();
   Future<void>? _signingOut;
+  Future<void>? _losingSession;
+  (String?, String?)? _losingSessionKey;
   Future<bool>? _deleting;
   Future<_ReconcileOutcome>? _reconciling;
   Timer? _reconcileTimer;
@@ -293,32 +295,53 @@ class AuthController extends Notifier<AuthState> {
         await _keysFor(t.userId).active() != null;
   }
 
+  bool _isSameSession(String userId, String sessionId) {
+    final t = _api.tokens;
+    return t != null && t.userId == userId && t.sessionId == sessionId;
+  }
+
   // ---------------------------------------------------------------- device
 
   /// Registers this phone as the account's device (first device of the account).
   Future<void> retryDeviceSetup() => _setupDevice();
 
   Future<void> _setupDevice() async {
-    final userId = _api.tokens?.userId;
-    if (userId == null) {
+    final startTokens = _api.tokens;
+    if (startTokens == null) {
       await onSessionLost();
       return;
     }
+    final userId = startTokens.userId;
+    final sessionId = startTokens.sessionId;
+    final accountApi = _api.forAccount(userId);
     state = AuthState(AuthStage.deviceSetup, userId: userId, busy: true);
     try {
       // Generated once and reused on every retry: a retry with the same
       // identity key is idempotent on the server.
       final keys = await _keysFor(userId).pendingOrGenerate();
-      final j = await _api.authPost('/v1/devices', keys.toApi());
-      await _bound(j, keys);
+      if (!_isSameSession(userId, sessionId)) return;
+      final j = await accountApi.authPost('/v1/devices', keys.toApi());
+      if (!_isSameSession(userId, sessionId)) return;
+      await _bound(j, keys, userId: userId, sessionId: sessionId);
+    } on SessionReplacedException {
+      return;
     } on ApiException catch (e) {
+      if (e.isSessionTerminal) {
+        await onSessionLost(
+            expectedUserId: userId, expectedSessionId: sessionId);
+        return;
+      }
+      if (!_isSameSession(userId, sessionId)) return;
       if (e.code == 'device_exists') {
         state = AuthState(AuthStage.deviceConflict, userId: userId);
       } else {
-        await _fail(AuthStage.deviceSetup, e, userId: userId);
+        await _fail(AuthStage.deviceSetup, e,
+            userId: userId, sessionId: sessionId);
       }
     } on Object catch (e) {
-      await _fail(AuthStage.deviceSetup, e, userId: userId);
+      if (!_isSameSession(userId, sessionId)) return;
+      await _fail(AuthStage.deviceSetup, e,
+          userId: userId, sessionId: sessionId);
     }
   }
 
@@ -326,70 +349,116 @@ class AuthController extends Notifier<AuthState> {
   /// signed out, its undelivered messages are dropped, contacts see a new key.
   /// Needs a passkey ceremony within the last 5 minutes: asks for one if needed.
   Future<void> replaceDevice() async {
-    final userId = _api.tokens?.userId;
-    if (userId == null) {
+    final startTokens = _api.tokens;
+    if (startTokens == null) {
       await onSessionLost();
       return;
     }
+    final userId = startTokens.userId;
+    var sessionId = startTokens.sessionId;
+    final accountApi = _api.forAccount(userId);
     state = AuthState(AuthStage.deviceConflict, userId: userId, busy: true);
     try {
       final keys = await _keysFor(userId).pendingOrGenerate();
+      if (!_isSameSession(userId, sessionId)) return;
       Map<String, dynamic> j;
       try {
-        j = await _api.authPost('/v1/devices/replace', keys.toApi());
+        j = await accountApi.authPost('/v1/devices/replace', keys.toApi());
       } on ApiException catch (e) {
         if (e.code != 'fresh_auth_required') rethrow;
+        if (!_isSameSession(userId, sessionId)) return;
         final fresh =
             await _passkeyLogin(attachDevice: false, expectedUserId: userId);
         if (fresh.userId != userId) {
           await _api.logoutToken(fresh.accessToken);
+          if (!_isSameSession(userId, sessionId)) return;
           throw const WrongAccountPasskeyException();
         }
+        if (!_isSameSession(userId, sessionId)) {
+          await _api.logoutToken(fresh.accessToken);
+          return;
+        }
         await _api.setSession(fresh);
-        _activeSessionId = fresh.sessionId;
-        j = await _api.authPost('/v1/devices/replace', keys.toApi());
+        if (!_isSameSession(userId, fresh.sessionId)) return;
+        sessionId = fresh.sessionId;
+        _activeSessionId = sessionId;
+        j = await accountApi.authPost('/v1/devices/replace', keys.toApi());
       }
-      await _bound(j, keys);
+      if (!_isSameSession(userId, sessionId)) return;
+      await _bound(j, keys, userId: userId, sessionId: sessionId);
+    } on SessionReplacedException {
+      return;
     } on PasskeyException catch (e) {
+      if (!_isSameSession(userId, sessionId)) return;
       if (e.failure == PasskeyFailure.cancelled) {
         state = AuthState(AuthStage.deviceConflict, userId: userId);
       } else {
-        await _fail(AuthStage.deviceConflict, e, userId: userId);
+        await _fail(AuthStage.deviceConflict, e,
+            userId: userId, sessionId: sessionId);
       }
+    } on ApiException catch (e) {
+      if (e.isSessionTerminal) {
+        await onSessionLost(
+            expectedUserId: userId, expectedSessionId: sessionId);
+        return;
+      }
+      if (!_isSameSession(userId, sessionId)) return;
+      await _fail(AuthStage.deviceConflict, e,
+          userId: userId, sessionId: sessionId);
     } on Object catch (e) {
-      await _fail(AuthStage.deviceConflict, e, userId: userId);
+      if (!_isSameSession(userId, sessionId)) return;
+      await _fail(AuthStage.deviceConflict, e,
+          userId: userId, sessionId: sessionId);
     }
   }
 
-  Future<void> _bound(Map<String, dynamic> j, DeviceKeyMaterial keys) async {
-    final tokens = _api.tokens!;
+  Future<void> _bound(
+    Map<String, dynamic> j,
+    DeviceKeyMaterial keys, {
+    required String userId,
+    required String sessionId,
+  }) async {
+    if (!_isSameSession(userId, sessionId)) return;
     final deviceId = j['device_id'] as String;
-    // The secret is returned once: store it before anything else.
-    await _store.saveDevice(DeviceCredentials(
-        tokens.userId, deviceId, j['device_secret'] as String));
-    await _keysFor(tokens.userId).activate(keys);
-    await _api.setSession(tokens.withDevice(deviceId));
-    _activeSessionId = tokens.sessionId;
-    state = AuthState(AuthStage.ready, userId: tokens.userId, deviceId: deviceId);
-  }
-
-  Future<void> _fail(AuthStage stage, Object e, {String? userId}) async {
-    if (e is ApiException && e.isSessionTerminal) {
-      await onSessionLost();
+    // The secret is returned once: store it before anything else, strictly
+    // under the explicit [userId].
+    await _store.saveDevice(
+        DeviceCredentials(userId, deviceId, j['device_secret'] as String));
+    if (!_isSameSession(userId, sessionId)) return;
+    await _keysFor(userId).activate(keys);
+    final tokens = _api.tokens;
+    if (tokens == null ||
+        tokens.userId != userId ||
+        tokens.sessionId != sessionId) {
       return;
     }
+    await _api.setSession(tokens.withDevice(deviceId));
+    if (!_isSameSession(userId, sessionId)) return;
+    _activeSessionId = sessionId;
+    state = AuthState(AuthStage.ready, userId: userId, deviceId: deviceId);
+  }
+
+  Future<void> _fail(
+    AuthStage stage,
+    Object e, {
+    required String userId,
+    required String sessionId,
+  }) async {
+    if (e is ApiException && e.isSessionTerminal) {
+      await onSessionLost(expectedUserId: userId, expectedSessionId: sessionId);
+      return;
+    }
+    if (!_isSameSession(userId, sessionId)) return;
     if (e is ApiException && e.code == 'device_already_bound') {
       // The server holds a different identity for this session's device:
       // the local keys are gone. Start over with a clean device state for
       // this account only.
-      final uid = userId ?? _api.tokens?.userId;
-      if (uid != null) {
-        await _store.clearDevice(uid);
-      }
+      await _store.clearDevice(userId);
+      if (!_isSameSession(userId, sessionId)) return;
       await _endSession(SignedOutReason.sessionEnded);
       return;
     }
-    state = AuthState(stage, userId: _api.tokens?.userId, error: e);
+    state = AuthState(stage, userId: userId, error: e);
   }
 
   // ---------------------------------------------------------------- deletion
@@ -829,12 +898,51 @@ class AuthController extends Notifier<AuthState> {
   Future<void> onSessionLost({
     String? expectedUserId,
     String? expectedSessionId,
+  }) {
+    if (_deletingAccount || _signingOut != null) return Future<void>.value();
+    if (!_matchesExpectedSession(expectedUserId, expectedSessionId)) {
+      return Future<void>.value();
+    }
+    if (state.stage == AuthStage.signedOut) return Future<void>.value();
+    final key = (state.userId ?? _api.tokens?.userId, _api.tokens?.sessionId ?? _activeSessionId);
+    final existing = _losingSession;
+    if (existing != null && _losingSessionKey == key) {
+      return existing;
+    }
+    late final Future<void> run;
+    run = _doOnSessionLost(
+      expectedUserId: expectedUserId,
+      expectedSessionId: expectedSessionId,
+    ).whenComplete(() {
+      if (identical(_losingSession, run)) {
+        _losingSession = null;
+        _losingSessionKey = null;
+      }
+    });
+    _losingSession = run;
+    _losingSessionKey = key;
+    return run;
+  }
+
+  Future<void> _doOnSessionLost({
+    String? expectedUserId,
+    String? expectedSessionId,
   }) async {
-    if (_deletingAccount) return;
+    if (_deletingAccount || _signingOut != null) return;
     if (!_matchesExpectedSession(expectedUserId, expectedSessionId)) return;
-    final pending = await _store.loadPendingDeletion();
-    if (_deletingAccount) return;
+    if (state.stage == AuthStage.signedOut) return;
+    PendingDeletion? pending;
+    try {
+      pending = await _store.loadPendingDeletion();
+    } on Object {
+      // Cannot read pending_deletion marker: never wipe local data without
+      // proof, and still sign out so the user does not stay on chats without
+      // a session.
+      pending = null;
+    }
+    if (_deletingAccount || _signingOut != null) return;
     if (!_matchesExpectedSession(expectedUserId, expectedSessionId)) return;
+    if (state.stage == AuthStage.signedOut) return;
     if (pending != null) {
       if (pending.confirmed) {
         final wasCurrent = await _wipeConfirmedPending(pending);
@@ -869,9 +977,17 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _endSession(SignedOutReason reason) async {
+    if (_signingOut != null) return;
     _api.preserveSessionOn401 = false;
     _cancelReconcileTimer();
-    await _api.setSession(null);
+    try {
+      await _api.setSession(null);
+    } on Object {
+      // Storage write failed: still clear in-memory tokens and leave the chats
+      // screen so the user is not stuck without a session.
+      _api.restore(null);
+    }
+    if (_signingOut != null || state.stage == AuthStage.signedOut) return;
     _activeSessionId = null;
     state = AuthState(AuthStage.signedOut, signedOutReason: reason);
   }
