@@ -764,7 +764,8 @@ class ChatRepository {
       required DateTime acceptedAt,
       int? signedPreKeyId,
       int? kyberPreKeyId,
-      int? preKeyId}) async {
+      int? preKeyId,
+      bool receivedWhileBlocked = false}) async {
     final t = w.t;
     final envelopeId = env['envelope_id'] as String;
     if (await isDeferred(t, envelopeId)) return true; // redelivered
@@ -797,8 +798,11 @@ class ChatRepository {
       'signed_prekey_id': signedPreKeyId,
       'kyber_prekey_id': kyberPreKeyId,
       'prekey_id': preKeyId,
+      'received_while_blocked': receivedWhileBlocked ? 1 : 0,
     });
-    w.changes.conversation(conversation);
+    if (!receivedWhileBlocked) {
+      w.changes.conversation(conversation);
+    }
     return true;
   }
 
@@ -831,28 +835,40 @@ class ChatRepository {
 
   /// Takes a kept envelope out while it is opened in [w]'s transaction: the
   /// next incoming message written there gets its place
-  /// ([ChatWriter.reuseSeq]). Returns false if it is not kept (any more).
-  Future<bool> takeDeferred(ChatWriter w, String envelopeId) async {
+  /// ([ChatWriter.reuseSeq]). Returns `null` if it is not kept (any more).
+  Future<({bool receivedWhileBlocked})?> takeDeferred(
+      ChatWriter w, String envelopeId) async {
     final t = w.t;
     final rows = await t.rawQuery(
-        'SELECT d.message_id AS message_id, m.seq AS seq, '
-        'm.conversation_id AS conversation_id FROM deferred_envelopes d '
+        'SELECT d.message_id AS message_id, '
+        'd.received_while_blocked AS received_while_blocked, '
+        'm.seq AS seq, m.conversation_id AS conversation_id '
+        'FROM deferred_envelopes d '
         'JOIN messages m ON m.id = d.message_id WHERE d.envelope_id = ?',
         [envelopeId]);
-    if (rows.isEmpty) return false;
+    if (rows.isEmpty) return null;
     await t.delete('deferred_envelopes',
         where: 'envelope_id = ?', whereArgs: [envelopeId]);
     await t.delete('messages',
         where: 'id = ?', whereArgs: [rows.first['message_id']]);
+    final receivedWhileBlocked =
+        (rows.first['received_while_blocked'] as int? ?? 0) != 0;
     w.reuseSeq = rows.first['seq'] as int;
-    w.changes.conversation(rows.first['conversation_id'] as String);
-    return true;
+    if (!receivedWhileBlocked) {
+      w.changes.conversation(rows.first['conversation_id'] as String);
+    }
+    return (receivedWhileBlocked: receivedWhileBlocked);
   }
 
   /// A kept envelope is given up: it stays in its place as an undecryptable
-  /// message.
+  /// message, unless it arrived while the sender was blocked (or the sender is
+  /// currently blocked), in which case it disappears without a trace.
   Future<void> deferredToUndecryptable(
       ChatWriter w, DeferredEnvelope d) async {
+    if (d.receivedWhileBlocked || await isBlocked(w.t, d.userId)) {
+      await deleteDeferredPlaceholder(w, d);
+      return;
+    }
     final t = w.t;
     await t.delete('deferred_envelopes',
         where: 'envelope_id = ?', whereArgs: [d.envelopeId]);
@@ -880,7 +896,9 @@ class ChatRepository {
     await w.t.delete('deferred_envelopes',
         where: 'envelope_id = ?', whereArgs: [d.envelopeId]);
     await w.t.delete('messages', where: 'id = ?', whereArgs: [d.messageId]);
-    w.changes.conversation(Conversation.directId(d.userId));
+    if (!d.receivedWhileBlocked) {
+      w.changes.conversation(Conversation.directId(d.userId));
+    }
   }
 
   // ------------------------------------------------------------- conversations
@@ -922,7 +940,8 @@ class ChatRepository {
            m.body AS m_body, m.sent_at AS m_sent_at, m.status AS m_status,
            m.read_at AS m_read_at, m.undelivered_count AS m_undelivered_count,
            (SELECT COUNT(*) FROM deferred_envelopes d
-             WHERE c.kind = 'direct' AND d.user_id = c.peer_user_id)
+             WHERE c.kind = 'direct' AND d.user_id = c.peer_user_id
+               AND d.received_while_blocked = 0)
              AS x_deferred,
            CASE WHEN b.user_id IS NOT NULL THEN 1 ELSE 0 END AS x_blocked
     FROM conversations c

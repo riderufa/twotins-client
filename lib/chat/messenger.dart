@@ -155,7 +155,7 @@ class Messenger {
       api: api,
       repo: repo,
       guard: guard,
-      onUnblocked: (_) => groups.syncGroupInvites(),
+      onUnblocked: _onUnblocked,
     );
     reports = ReportService(api: api, guard: guard);
     inbox = InboxReceiver(
@@ -234,6 +234,16 @@ class Messenger {
   }
 
   void _kickOutbox() => unawaited(flushOutbox().catchError((Object _) {}));
+
+  Future<void> _onUnblocked(String userId) async {
+    final changes = ChatChanges();
+    try {
+      await incoming.drainDeferred(changes, only: userId);
+    } finally {
+      repo.publish(changes);
+    }
+    await groups.syncGroupInvites();
+  }
 
   Future<void> _handleAccountDeleted(
       Map<String, dynamic> env, ChatChanges changes) async {

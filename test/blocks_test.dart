@@ -574,8 +574,17 @@ void main() {
 
     expect(await mAlice.fetchInbox(), 0);
     expect(await alice.repo.messages(Conversation.directId(bob.userId)), isEmpty);
-    expect(await alice.repo.deferredFor(alice.repo.db, bob.userId), isEmpty);
-    expect((await alice.repo.contact(bob.userId))!.keyChanged, isFalse);
+    // Deferred envelope from blocked contact under an unconfirmed key is kept
+    // with `receivedWhileBlocked: true` so an SKDM inside is not lost, while
+    // staying invisible (`deferredCount == 0`, no chat rows, unread == 0).
+    final kept = await alice.repo.deferredFor(alice.repo.db, bob.userId);
+    expect(kept.length, 1);
+    expect(kept.single.receivedWhileBlocked, isTrue);
+    final bobChat = (await alice.repo.chat(Conversation.directId(bob.userId)))!;
+    expect(bobChat.deferredCount, 0);
+    expect(bobChat.conversation.unreadCount, 0);
+    expect(bobChat.last, isNull);
+    expect((await alice.repo.contact(bob.userId))!.keyChanged, isTrue);
     expect(
       await alice.repo.messages(Conversation.groupConversationId(groupId)),
       isEmpty,
@@ -675,7 +684,15 @@ void main() {
       changes,
     );
     expect(visible, isFalse);
-    expect(await alice.repo.deferredFor(alice.repo.db, bob.userId), isEmpty);
+    // Deferred with receivedWhileBlocked = true (invisible in deferredCount and
+    // dropped without a trace if opened after confirmation).
+    final raceKept = await alice.repo.deferredFor(alice.repo.db, bob.userId);
+    expect(raceKept.length, 1);
+    expect(raceKept.single.receivedWhileBlocked, isTrue);
+    expect(
+      (await alice.repo.chat(Conversation.directId(bob.userId)))!.deferredCount,
+      0,
+    );
     expect(await alice.repo.messages(Conversation.directId(bob.userId)), isEmpty);
   });
 
@@ -979,5 +996,632 @@ void main() {
     await mAlice.fetchInbox();
     expect(await alice.repo.isBlocked(alice.repo.db, bob.userId), isFalse);
     expect((await alice.repo.contact(bob.userId))!.isDeleted, isTrue);
+  });
+
+  test(
+      'blocked contact replaces phone, sends SKDM + group msg; after unblock '
+      'and key confirm, new group msg decrypts while blocked-period msg stays hidden',
+      () async {
+    final alice = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bobOld = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bobNewDir = await Directory('${tmp.path}/bob_new_phone').create();
+    final bobNew = Party(bobOld.userId, _uuid.v4(), bobNewDir.path);
+    await alice.init();
+    await bobOld.init();
+    await bobNew.init();
+    addTearDown(() async {
+      await alice.close();
+      await bobOld.close();
+      await bobNew.close();
+    });
+
+    await alice.addContact(bobOld);
+    final groupId = _uuid.v4();
+    await alice.repo.write((w) => alice.repo.upsertGroupSnapshot(
+          w,
+          _groupSnapshot(groupId, alice, [alice, bobOld],
+              version: 1, myRole: 'owner'),
+          name: 'Shared',
+        ));
+
+    final inbox = <Map<String, dynamic>>[];
+    var bobReplaced = false;
+
+    final mAlice = Messenger(
+      api: _apiFor(
+        alice.userId,
+        alice.deviceId,
+        MockClient((req) async {
+          if (req.method == 'GET' && req.url.path == '/v1/blocks') {
+            return http.Response('{"blocks":[]}', 200);
+          }
+          if (req.method == 'PUT' &&
+              req.url.path == '/v1/blocks/${bobOld.userId}') {
+            return http.Response(
+              jsonEncode({
+                'user_id': bobOld.userId,
+                'display_name': 'Bob',
+                'blocked_at': '2026-12-25T09:00:00Z',
+              }),
+              200,
+            );
+          }
+          if (req.method == 'DELETE' &&
+              req.url.path == '/v1/blocks/${bobOld.userId}') {
+            return http.Response('', 204);
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/group-invites') {
+            return http.Response('{"invites":[]}', 200);
+          }
+          if (req.method == 'GET' &&
+              req.url.path == '/v1/contacts/${bobOld.userId}') {
+            final active = bobReplaced ? bobNew : bobOld;
+            return http.Response(
+              jsonEncode({
+                'user_id': active.userId,
+                'display_name': 'Bob',
+                'since': '2026-12-01T00:00:00Z',
+                'devices': [
+                  {
+                    'device_id': active.deviceId,
+                    'identity_key': base64Encode(active.keys.identityPublicKey),
+                  }
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'GET' &&
+              req.url.path == '/v1/groups/$groupId/state') {
+            final active = bobReplaced ? bobNew : bobOld;
+            return http.Response(
+              jsonEncode({
+                'group': _groupSnapshot(groupId, alice, [alice, active],
+                    version: 2, myRole: 'owner'),
+                'events': [
+                  {
+                    'version': 2,
+                    'kind': 'member_device_changed',
+                    'actor_user_id': active.userId,
+                    'target_user_id': active.userId,
+                  }
+                ],
+                'has_more': false,
+              }),
+              200,
+            );
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/inbox') {
+            final batch = List<Map<String, dynamic>>.from(inbox);
+            inbox.clear();
+            return http.Response(
+                jsonEncode({'envelopes': batch, 'has_more': false}), 200);
+          }
+          if (req.method == 'POST' && req.url.path == '/v1/inbox/ack') {
+            return http.Response('{"acked":1}', 200);
+          }
+          return http.Response('{"error":{"code":"not_found"}}', 404);
+        }),
+      ),
+      repo: alice.repo,
+      store: alice.store,
+      userId: alice.userId,
+      deviceId: alice.deviceId,
+    );
+    addTearDown(mAlice.dispose);
+
+    await mAlice.syncBlocks();
+    await mAlice.blockUser(bobOld.userId);
+
+    // Bob replaces his phone, creates a sender key, sends SKDM + group message.
+    bobReplaced = true;
+    final distId = _uuid.v4();
+    final skdm = await bobNew.store
+        .unit((u) => u.createSenderKeyDistribution(distId));
+    final skdmCt = await _encryptDirect(
+      bobNew,
+      alice,
+      PayloadCodec.skdm(groupId, distId, skdm),
+    );
+    final blockedGrpCt = await bobNew.store.unit((u) => u.encryptGroup(
+        distId,
+        PayloadCodec.groupText(
+            _uuid.v4(), 'sent while blocked', DateTime.utc(2026, 12, 25, 10))));
+
+    inbox.addAll([
+      {
+        'envelope_id': 'env-dev-chg',
+        'kind': 'group_event',
+        'group_id': groupId,
+        'group_version': 2,
+        'sender_user_id': bobNew.userId,
+        'sender_device_id': bobNew.deviceId,
+        'message_id': _uuid.v4(),
+        'version': 0,
+        'ciphertext': '',
+        'event': {
+          'kind': 'member_device_changed',
+          'actor_user_id': bobNew.userId,
+          'target_user_id': bobNew.userId,
+        },
+        'accepted_at': '2026-12-25T09:59:00Z',
+      },
+      _directEnvelope(
+          envelopeId: 'env-new-skdm', sender: bobNew, ciphertext: skdmCt),
+      _groupMessageEnvelope(
+        envelopeId: 'env-blocked-grp',
+        groupId: groupId,
+        groupVersion: 2,
+        sender: bobNew,
+        ciphertext: blockedGrpCt,
+      ),
+    ]);
+
+    expect(await mAlice.fetchInbox(), 0);
+    // Deferred SKDM kept silently; blocked group msg dropped; deferredCount == 0.
+    expect(
+      (await alice.repo.chat(Conversation.directId(bobOld.userId)))!
+          .deferredCount,
+      0,
+    );
+    expect(await alice.repo.allPendingGroupMessages(), isEmpty);
+
+    // Alice unblocks Bob: key-change banner state is present, deferredCount still 0.
+    await mAlice.unblockUser(bobOld.userId);
+    final unblockedBob = (await alice.repo.contact(bobOld.userId))!;
+    expect(unblockedBob.keyChanged, isTrue);
+    expect(
+      (await alice.repo.chat(Conversation.directId(bobOld.userId)))!
+          .deferredCount,
+      0,
+    );
+
+    // Alice confirms Bob's new key: deferred SKDM opens and is processed!
+    expect(
+      await mAlice.confirmKeyChange(bobOld.userId, seen: unblockedBob),
+      isTrue,
+    );
+    await mAlice.trustWorkDone;
+    expect(await alice.repo.deferredFor(alice.repo.db, bobOld.userId), isEmpty);
+
+    // Bob's new group message (no new SKDM) decrypts cleanly; blocked one never appears.
+    final afterId = _uuid.v4();
+    final afterCt = await bobNew.store.unit((u) => u.encryptGroup(
+        distId,
+        PayloadCodec.groupText(
+            afterId, 'after unblock', DateTime.utc(2026, 12, 25, 10, 5))));
+    inbox.add(_groupMessageEnvelope(
+      envelopeId: 'env-after-grp',
+      groupId: groupId,
+      groupVersion: 2,
+      sender: bobNew,
+      ciphertext: afterCt,
+    ));
+    expect(await mAlice.fetchInbox(), 1);
+    expect((await alice.repo.message(afterId))?.body, 'after unblock');
+    final grpMsgs =
+        await alice.repo.messages(Conversation.groupConversationId(groupId));
+    expect(grpMsgs.where((m) => m.body == 'sent while blocked'), isEmpty);
+  });
+
+  test(
+      'blocked contact changes key on same device (even when server reports '
+      'old key): key banner appears on unblock, SKDM works after confirm, '
+      'direct text stays hidden', () async {
+    final alice = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bob = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bobReKeyDir = await Directory('${tmp.path}/bob_same_dev_rekey').create();
+    final bobReKey = Party(bob.userId, bob.deviceId, bobReKeyDir.path);
+    await alice.init();
+    await bob.init();
+    await bobReKey.init();
+    addTearDown(() async {
+      await alice.close();
+      await bob.close();
+      await bobReKey.close();
+    });
+
+    await alice.addContact(bob);
+    final groupId = _uuid.v4();
+    await alice.repo.write((w) => alice.repo.upsertGroupSnapshot(
+          w,
+          _groupSnapshot(groupId, alice, [alice, bob],
+              version: 1, myRole: 'owner'),
+          name: 'SameDevGroup',
+        ));
+
+    final inbox = <Map<String, dynamic>>[];
+    final mAlice = Messenger(
+      api: _apiFor(
+        alice.userId,
+        alice.deviceId,
+        MockClient((req) async {
+          if (req.method == 'GET' && req.url.path == '/v1/blocks') {
+            return http.Response('{"blocks":[]}', 200);
+          }
+          if (req.method == 'PUT' &&
+              req.url.path == '/v1/blocks/${bob.userId}') {
+            return http.Response(
+              jsonEncode({
+                'user_id': bob.userId,
+                'display_name': 'Bob',
+                'blocked_at': '2026-12-25T09:00:00Z',
+              }),
+              200,
+            );
+          }
+          if (req.method == 'DELETE' &&
+              req.url.path == '/v1/blocks/${bob.userId}') {
+            return http.Response('', 204);
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/group-invites') {
+            return http.Response('{"invites":[]}', 200);
+          }
+          if (req.method == 'GET' &&
+              req.url.path == '/v1/contacts/${bob.userId}') {
+            // Server still reports Bob's OLD key for the same device!
+            return http.Response(
+              jsonEncode({
+                'user_id': bob.userId,
+                'display_name': 'Bob',
+                'since': '2026-12-01T00:00:00Z',
+                'devices': [
+                  {
+                    'device_id': bob.deviceId,
+                    'identity_key': base64Encode(bob.keys.identityPublicKey),
+                  }
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/inbox') {
+            final batch = List<Map<String, dynamic>>.from(inbox);
+            inbox.clear();
+            return http.Response(
+                jsonEncode({'envelopes': batch, 'has_more': false}), 200);
+          }
+          if (req.method == 'POST' && req.url.path == '/v1/inbox/ack') {
+            return http.Response('{"acked":1}', 200);
+          }
+          return http.Response('{"error":{"code":"not_found"}}', 404);
+        }),
+      ),
+      repo: alice.repo,
+      store: alice.store,
+      userId: alice.userId,
+      deviceId: alice.deviceId,
+    );
+    addTearDown(mAlice.dispose);
+
+    await mAlice.syncBlocks();
+    await mAlice.blockUser(bob.userId);
+
+    // Same device, new identity key: sends direct text AND SKDM.
+    final distId = _uuid.v4();
+    final skdm = await bobReKey.store
+        .unit((u) => u.createSenderKeyDistribution(distId));
+    final textCt = await _encryptDirect(
+      bobReKey,
+      alice,
+      PayloadCodec.text(_uuid.v4(), 'hidden text under new key',
+          DateTime.utc(2026, 12, 25, 10)),
+    );
+    final skdmCt = await _encryptDirect(
+      bobReKey,
+      alice,
+      PayloadCodec.skdm(groupId, distId, skdm),
+    );
+    inbox.addAll([
+      _directEnvelope(
+          envelopeId: 'env-rekey-text', sender: bobReKey, ciphertext: textCt),
+      _directEnvelope(
+          envelopeId: 'env-rekey-skdm', sender: bobReKey, ciphertext: skdmCt),
+    ]);
+    expect(await mAlice.fetchInbox(), 0);
+
+    // Even if contact refresh runs and server reports the OLD key, the kept
+    // deferred envelope keeps the key-change question pending.
+    await mAlice.refreshContact(bob.userId);
+    await mAlice.unblockUser(bob.userId);
+    final afterUnblock = (await alice.repo.contact(bob.userId))!;
+    expect(afterUnblock.keyChanged, isTrue);
+    final chatBefore =
+        (await alice.repo.chat(Conversation.directId(bob.userId)))!;
+    expect(chatBefore.deferredCount, 0);
+    expect(chatBefore.conversation.unreadCount, 0);
+
+    // Confirm key: SKDM processed, direct text dropped without a trace!
+    expect(
+      await mAlice.confirmKeyChange(bob.userId, seen: afterUnblock),
+      isTrue,
+    );
+    await mAlice.trustWorkDone;
+    expect(await alice.repo.messages(Conversation.directId(bob.userId)), isEmpty);
+    final chatAfter =
+        (await alice.repo.chat(Conversation.directId(bob.userId)))!;
+    expect(chatAfter.conversation.unreadCount, 0);
+    expect(chatAfter.last, isNull);
+
+    // Bob's new group message decrypts using the SKDM from the deferred envelope.
+    final grpId = _uuid.v4();
+    final grpCt = await bobReKey.store.unit((u) => u.encryptGroup(
+        distId,
+        PayloadCodec.groupText(
+            grpId, 'rekeyed group ok', DateTime.utc(2026, 12, 25, 10, 5))));
+    inbox.add(_groupMessageEnvelope(
+      envelopeId: 'env-rekey-grp',
+      groupId: groupId,
+      groupVersion: 1,
+      sender: bobReKey,
+      ciphertext: grpCt,
+    ));
+    expect(await mAlice.fetchInbox(), 1);
+    expect((await alice.repo.message(grpId))?.body, 'rekeyed group ok');
+  });
+
+  test(
+      'key confirmed while still blocked: SKDM is processed and direct text '
+      'is dropped; new group message decrypts after unblock', () async {
+    final alice = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bob = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bobNewDir = await Directory('${tmp.path}/bob_confirm_blocked').create();
+    final bobNew = Party(bob.userId, bob.deviceId, bobNewDir.path);
+    await alice.init();
+    await bob.init();
+    await bobNew.init();
+    addTearDown(() async {
+      await alice.close();
+      await bob.close();
+      await bobNew.close();
+    });
+
+    await alice.addContact(bob);
+    final groupId = _uuid.v4();
+    await alice.repo.write((w) => alice.repo.upsertGroupSnapshot(
+          w,
+          _groupSnapshot(groupId, alice, [alice, bob],
+              version: 1, myRole: 'owner'),
+          name: 'ConfirmWhileBlocked',
+        ));
+
+    final inbox = <Map<String, dynamic>>[];
+    final mAlice = Messenger(
+      api: _apiFor(
+        alice.userId,
+        alice.deviceId,
+        MockClient((req) async {
+          if (req.method == 'GET' && req.url.path == '/v1/blocks') {
+            return http.Response('{"blocks":[]}', 200);
+          }
+          if (req.method == 'PUT' &&
+              req.url.path == '/v1/blocks/${bob.userId}') {
+            return http.Response(
+              jsonEncode({
+                'user_id': bob.userId,
+                'display_name': 'Bob',
+                'blocked_at': '2026-12-25T09:00:00Z',
+              }),
+              200,
+            );
+          }
+          if (req.method == 'DELETE' &&
+              req.url.path == '/v1/blocks/${bob.userId}') {
+            return http.Response('', 204);
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/group-invites') {
+            return http.Response('{"invites":[]}', 200);
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/inbox') {
+            final batch = List<Map<String, dynamic>>.from(inbox);
+            inbox.clear();
+            return http.Response(
+                jsonEncode({'envelopes': batch, 'has_more': false}), 200);
+          }
+          if (req.method == 'POST' && req.url.path == '/v1/inbox/ack') {
+            return http.Response('{"acked":1}', 200);
+          }
+          return http.Response('{"error":{"code":"not_found"}}', 404);
+        }),
+      ),
+      repo: alice.repo,
+      store: alice.store,
+      userId: alice.userId,
+      deviceId: alice.deviceId,
+    );
+    addTearDown(mAlice.dispose);
+
+    await mAlice.syncBlocks();
+    await mAlice.blockUser(bob.userId);
+
+    final distId = _uuid.v4();
+    final skdm = await bobNew.store
+        .unit((u) => u.createSenderKeyDistribution(distId));
+    inbox.addAll([
+      _directEnvelope(
+        envelopeId: 'env-cb-text',
+        sender: bobNew,
+        ciphertext: await _encryptDirect(
+          bobNew,
+          alice,
+          PayloadCodec.text(_uuid.v4(), 'blocked direct',
+              DateTime.utc(2026, 12, 25, 10)),
+        ),
+      ),
+      _directEnvelope(
+        envelopeId: 'env-cb-skdm',
+        sender: bobNew,
+        ciphertext: await _encryptDirect(
+          bobNew,
+          alice,
+          PayloadCodec.skdm(groupId, distId, skdm),
+        ),
+      ),
+    ]);
+    expect(await mAlice.fetchInbox(), 0);
+
+    // Confirm key BEFORE unblocking Bob!
+    final seen = (await alice.repo.contact(bob.userId))!;
+    expect(seen.keyChanged, isTrue);
+    expect(await mAlice.confirmKeyChange(bob.userId, seen: seen), isTrue);
+    await mAlice.trustWorkDone;
+
+    // Deferred envelopes drained immediately: SKDM stored, text dropped!
+    expect(await alice.repo.deferredFor(alice.repo.db, bob.userId), isEmpty);
+    expect(await alice.repo.messages(Conversation.directId(bob.userId)), isEmpty);
+
+    // Unblock Bob and receive a new group message -> decrypts!
+    await mAlice.unblockUser(bob.userId);
+    final msgId = _uuid.v4();
+    inbox.add(_groupMessageEnvelope(
+      envelopeId: 'env-cb-grp',
+      groupId: groupId,
+      groupVersion: 1,
+      sender: bobNew,
+      ciphertext: await bobNew.store.unit((u) => u.encryptGroup(
+          distId,
+          PayloadCodec.groupText(
+              msgId, 'works after early confirm', DateTime.utc(2026, 12, 25, 10, 5)))),
+    ));
+    expect(await mAlice.fetchInbox(), 1);
+    expect((await alice.repo.message(msgId))?.body, 'works after early confirm');
+  });
+
+  test(
+      'blocked deferred envelope: rejected key and expired envelope leave no '
+      'undecryptable trace in chat', () async {
+    final alice = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bob = Party(_uuid.v4(), _uuid.v4(), tmp.path);
+    final bobNewDir = await Directory('${tmp.path}/bob_rej_exp').create();
+    final bobNew = Party(bob.userId, bob.deviceId, bobNewDir.path);
+    await alice.init();
+    await bob.init();
+    await bobNew.init();
+    addTearDown(() async {
+      await alice.close();
+      await bob.close();
+      await bobNew.close();
+    });
+
+    await alice.addContact(bob);
+
+    var now = DateTime.utc(2026, 12, 25, 10);
+    final repoWithClock = ChatRepository(alice.db.db, clock: () => now);
+    addTearDown(repoWithClock.dispose);
+
+    final inbox = <Map<String, dynamic>>[];
+    final mAlice = Messenger(
+      api: _apiFor(
+        alice.userId,
+        alice.deviceId,
+        MockClient((req) async {
+          if (req.method == 'GET' && req.url.path == '/v1/blocks') {
+            return http.Response('{"blocks":[]}', 200);
+          }
+          if (req.method == 'PUT' &&
+              req.url.path == '/v1/blocks/${bob.userId}') {
+            return http.Response(
+              jsonEncode({
+                'user_id': bob.userId,
+                'display_name': 'Bob',
+                'blocked_at': '2026-12-25T09:00:00Z',
+              }),
+              200,
+            );
+          }
+          if (req.method == 'DELETE' &&
+              req.url.path == '/v1/blocks/${bob.userId}') {
+            return http.Response('', 204);
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/group-invites') {
+            return http.Response('{"invites":[]}', 200);
+          }
+          if (req.method == 'GET' &&
+              req.url.path == '/v1/contacts/${bob.userId}') {
+            return http.Response(
+              jsonEncode({
+                'user_id': bob.userId,
+                'display_name': 'Bob',
+                'since': '2026-12-01T00:00:00Z',
+                'devices': [
+                  {
+                    'device_id': bob.deviceId,
+                    'identity_key': base64Encode(bob.keys.identityPublicKey),
+                  }
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/inbox') {
+            final batch = List<Map<String, dynamic>>.from(inbox);
+            inbox.clear();
+            return http.Response(
+                jsonEncode({'envelopes': batch, 'has_more': false}), 200);
+          }
+          if (req.method == 'POST' && req.url.path == '/v1/inbox/ack') {
+            return http.Response('{"acked":1}', 200);
+          }
+          return http.Response('{"error":{"code":"not_found"}}', 404);
+        }),
+      ),
+      repo: repoWithClock,
+      store: alice.store,
+      userId: alice.userId,
+      deviceId: alice.deviceId,
+      clock: () => now,
+    );
+    addTearDown(mAlice.dispose);
+
+    await mAlice.syncBlocks();
+    await mAlice.blockUser(bob.userId);
+
+    // 1. Reject key after unblock: deferred envelope disappears without undecryptable row.
+    inbox.add(_directEnvelope(
+      envelopeId: 'env-reject',
+      sender: bobNew,
+      ciphertext: await _encryptDirect(
+        bobNew,
+        alice,
+        PayloadCodec.text(_uuid.v4(), 'to reject', now),
+      ),
+    ));
+    expect(await mAlice.fetchInbox(), 0);
+    await mAlice.unblockUser(bob.userId);
+    final seenReject = (await repoWithClock.contact(bob.userId))!;
+    expect(seenReject.keyChanged, isTrue);
+    expect(await mAlice.rejectKeyChange(bob.userId, seen: seenReject), isTrue);
+    expect(await repoWithClock.deferredFor(repoWithClock.db, bob.userId), isEmpty);
+    expect(
+      await repoWithClock.messages(Conversation.directId(bob.userId)),
+      isEmpty,
+    );
+
+    // 2. Expire deferred envelope after unblock: disappears without undecryptable row.
+    final bobNewDir2 = await Directory('${tmp.path}/bob_rej_exp_2').create();
+    final bobNew2 = Party(bob.userId, bob.deviceId, bobNewDir2.path);
+    await bobNew2.init();
+    addTearDown(bobNew2.close);
+
+    await mAlice.blockUser(bob.userId);
+    inbox.add(_directEnvelope(
+      envelopeId: 'env-expire',
+      sender: bobNew2,
+      ciphertext: await _encryptDirect(
+        bobNew2,
+        alice,
+        PayloadCodec.text(_uuid.v4(), 'to expire', now),
+      ),
+    ));
+    expect(await mAlice.fetchInbox(), 0);
+    await mAlice.unblockUser(bob.userId);
+    // Advance clock past keptEnvelopeMaxAge (30+ days) and fetchInbox -> drainDeferred expires it.
+    now = now.add(SignalStore.keptEnvelopeMaxAge + const Duration(days: 1));
+    expect(await mAlice.fetchInbox(), 0);
+    expect(await repoWithClock.deferredFor(repoWithClock.db, bob.userId), isEmpty);
+    expect(
+      await repoWithClock.messages(Conversation.directId(bob.userId)),
+      isEmpty,
+    );
   });
 }

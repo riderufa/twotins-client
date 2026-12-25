@@ -123,6 +123,7 @@ const Map<String, Map<String, _Col>> _v10Tables = {
     'signed_prekey_id': (type: 'INTEGER', notnull: 0, dfltValue: null, pk: 0),
     'kyber_prekey_id': (type: 'INTEGER', notnull: 0, dfltValue: null, pk: 0),
     'prekey_id': (type: 'INTEGER', notnull: 0, dfltValue: null, pk: 0),
+    'received_while_blocked': (type: 'INTEGER', notnull: 1, dfltValue: '0', pk: 0),
   },
   'device_owners': {
     'device_id': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 1),

@@ -348,7 +348,8 @@ class AppDb {
       created_at INTEGER NOT NULL,
       signed_prekey_id INTEGER,
       kyber_prekey_id INTEGER,
-      prekey_id INTEGER
+      prekey_id INTEGER,
+      received_while_blocked INTEGER NOT NULL DEFAULT 0
     )''');
     b.execute('CREATE INDEX deferred_envelopes_by_user '
         'ON deferred_envelopes (user_id)');

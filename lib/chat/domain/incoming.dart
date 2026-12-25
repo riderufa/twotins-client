@@ -186,8 +186,11 @@ class IncomingProcessor {
         final w = ChatWriter(t, local);
         // Whatever this envelope becomes takes its kept place (another
         // drain may have opened it meanwhile: then nothing is written).
-        if (replay && !await repo.takeDeferred(w, envelopeId)) {
-          throw const _AlreadyOpened();
+        var suppressContent = false;
+        if (replay) {
+          final taken = await repo.takeDeferred(w, envelopeId);
+          if (taken == null) throw const _AlreadyOpened();
+          suppressContent = taken.receivedWhileBlocked;
         }
 
         // Verify inside the same transaction that the actual session identity
@@ -239,7 +242,8 @@ class IncomingProcessor {
 
         await repo.recordDeviceOwner(t, senderDevice, sender);
         await repo.markSeen(t, envelopeId);
-        final senderBlocked = await repo.isBlocked(t, sender);
+        final senderBlocked =
+            await repo.isBlocked(t, sender) || suppressContent;
         switch (p) {
           case SkdmPayload():
             // Accept SKDM only from a current member of p.groupId and only
@@ -412,9 +416,7 @@ class IncomingProcessor {
     var kept = false;
     final visible = await repo.write(into: changes, (w) async {
       await repo.markSeen(w.t, envelopeId);
-      if (await repo.isBlocked(w.t, sender)) {
-        return false;
-      }
+      final blocked = await repo.isBlocked(w.t, sender);
       if (markKey) await repo.markKeyMismatch(w, sender, senderDevice, key);
       if (await repo.deferEnvelope(w,
           userId: sender,
@@ -424,10 +426,12 @@ class IncomingProcessor {
           acceptedAt: acceptedAt,
           signedPreKeyId: refs?.signedPreKeyId,
           kyberPreKeyId: refs?.kyberPreKeyId,
-          preKeyId: refs?.preKeyId)) {
+          preKeyId: refs?.preKeyId,
+          receivedWhileBlocked: blocked)) {
         kept = true;
         return false;
       }
+      if (blocked) return false;
       return messages.storeUndecryptable(w, sender, envelopeId, acceptedAt);
     });
     if (!kept) return visible;
@@ -471,7 +475,6 @@ class IncomingProcessor {
     }
     final users = only != null ? [only] : await repo.usersWithDeferred();
     for (final user in users) {
-      if (await repo.isBlocked(repo.db, user)) continue;
       final c = await repo.contact(user);
       for (final d in await repo.deferredFor(repo.db, user)) {
         if (c != null && d.opensFor(c)) {
@@ -498,11 +501,7 @@ class IncomingProcessor {
     if (!await repo.isDeferred(repo.db, d.envelopeId)) return;
     await repo.write(into: changes, (w) async {
       if (await repo.isDeferred(w.t, d.envelopeId)) {
-        if (await repo.isBlocked(w.t, d.userId)) {
-          await repo.deleteDeferredPlaceholder(w, d);
-        } else {
-          await repo.deferredToUndecryptable(w, d);
-        }
+        await repo.deferredToUndecryptable(w, d);
       }
     });
   }
@@ -524,14 +523,14 @@ class IncomingProcessor {
     final acceptedAt = DateTime.parse(env['accepted_at'] as String);
     return repo.write(into: changes, (w) async {
       await repo.markSeen(w.t, envelopeId);
-      if (await repo.isBlocked(w.t, sender)) {
-        if (replay) await repo.takeDeferred(w, envelopeId);
-        return false;
-      }
+      final currentlyBlocked = await repo.isBlocked(w.t, sender);
       if (replay) {
-        if (!await repo.takeDeferred(w, envelopeId)) return false;
+        final taken = await repo.takeDeferred(w, envelopeId);
+        if (taken == null) return false;
+        if (currentlyBlocked || taken.receivedWhileBlocked) return false;
         return messages.storeUndecryptable(w, sender, envelopeId, acceptedAt);
       }
+      if (currentlyBlocked) return false;
       final presented = presentedKey ??
           (cause is UntrustedIdentityException ? cause.identityKey : null);
       var warned = false;

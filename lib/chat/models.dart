@@ -241,6 +241,7 @@ class DeferredEnvelope {
     required this.messageId,
     required this.envelope,
     required this.seq,
+    this.receivedWhileBlocked = false,
   });
 
   factory DeferredEnvelope.fromRow(Map<String, Object?> r) => DeferredEnvelope(
@@ -252,6 +253,7 @@ class DeferredEnvelope {
         envelope: (jsonDecode(r['raw_json'] as String) as Map)
             .cast<String, dynamic>(),
         seq: r['seq'] as int,
+        receivedWhileBlocked: (r['received_while_blocked'] as int? ?? 0) != 0,
       );
 
   final String envelopeId;
@@ -268,6 +270,12 @@ class DeferredEnvelope {
   /// The record as `/v1/inbox` returned it.
   final Map<String, dynamic> envelope;
   final int seq;
+
+  /// Whether the sender was blocked when this envelope was stored. Never
+  /// cleared on unblock: if opened after key confirmation, SKDMs are processed
+  /// while visible content (text, files, etc.) and undecryptable notices are
+  /// dropped without a trace.
+  final bool receivedWhileBlocked;
 
   /// Whether it came under the device and key the user rejected for [c].
   bool underRejected(Contact c) =>
