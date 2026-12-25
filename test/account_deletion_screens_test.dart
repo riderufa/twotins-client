@@ -8,9 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:messenger/auth/auth_controller.dart';
 import 'package:messenger/chat/chat_providers.dart';
 import 'package:messenger/chat/chat_repository.dart';
+import 'package:messenger/chat/lifecycle.dart';
 import 'package:messenger/chat/messenger.dart';
 import 'package:messenger/l10n/strings.dart';
 import 'package:messenger/l10n/strings_en.dart';
+import 'package:messenger/main.dart' show AuthGate;
 import 'package:messenger/ui/chat_screen.dart';
 import 'package:messenger/ui/chats_screen.dart';
 import 'package:messenger/ui/contact_screen.dart';
@@ -24,9 +26,15 @@ class _StubAuthController extends AuthController {
   final AuthState _initial;
   final Future<bool> Function()? onDelete;
   int deleteCalls = 0;
+  int reconcileCalls = 0;
 
   @override
   AuthState build() => _initial;
+
+  @override
+  Future<void> reconcilePendingDeletion() async {
+    reconcileCalls++;
+  }
 
   @override
   Future<bool> deleteAccount() async {
@@ -167,6 +175,30 @@ void main() {
     expect(find.byType(DeleteAccountScreen), findsOneWidget);
   });
 
+  testWidgets('AuthGate reconciles pending deletion on app resume from '
+      'DeviceConflictScreen', (tester) async {
+    final stub = _StubAuthController(
+      const AuthState(AuthStage.deviceConflict, userId: 'u1'),
+    );
+    late _ManualAppLifecycle lifecycle;
+    await tester.pumpWidget(_app(
+      const AuthGate(),
+      overrides: [
+        authProvider.overrideWith(() => stub),
+        appLifecycleProvider.overrideWith(() => lifecycle = _ManualAppLifecycle()),
+      ],
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(DeviceConflictScreen), findsOneWidget);
+    expect(stub.reconcileCalls, 0);
+
+    lifecycle.set(AppLifecycleState.paused);
+    await tester.pump();
+    lifecycle.set(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(stub.reconcileCalls, 1);
+  });
+
   testWidgets('WelcomeScreen shows account deleted banner with passkey hint',
       (tester) async {
     final stub = _StubAuthController(
@@ -262,4 +294,11 @@ class _FixedMessages extends MessageHistory {
 
   @override
   Future<List<ChatMessage>> build() async => _list;
+}
+
+class _ManualAppLifecycle extends AppLifecycle {
+  @override
+  AppLifecycleState build() => AppLifecycleState.resumed;
+
+  void set(AppLifecycleState next) => state = next;
 }

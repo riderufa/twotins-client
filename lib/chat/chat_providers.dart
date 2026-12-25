@@ -232,7 +232,6 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
         unawaited(work);
       },
       onResumed: () {
-        unawaited(auth.reconcilePendingDeletion().catchError((Object _) {}));
         // A new connection runs catchUp, which covers the rest.
         if (events?.reconnectNow() ?? false) return;
         final work = Future.wait<void>([

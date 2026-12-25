@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:io' show Directory;
 
 import 'package:flutter/foundation.dart'
@@ -104,6 +104,13 @@ final dbDirectoryProvider = Provider<String?>((ref) => null);
 
 /// Clock provider for deterministic time checks in tests.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Periodic timer factory for retrying pending-deletion reconciliation while
+/// offline (overridden in tests for deterministic timing).
+final reconcileTimerProvider = Provider<
+    Timer Function(Duration duration, void Function(Timer) callback)>(
+  (ref) => Timer.periodic,
+);
 
 final authStoreProvider =
     Provider<AuthStore>((ref) => AuthStore(ref.watch(keyValueStoreProvider)));

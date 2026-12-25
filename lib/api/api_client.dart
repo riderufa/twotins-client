@@ -14,6 +14,7 @@ class ApiException implements Exception {
     this.message = '',
     this.details = const {},
     this.retryAfter,
+    this.fromServer = true,
   });
 
   final int status;
@@ -21,6 +22,11 @@ class ApiException implements Exception {
   final String message;
   final Map<String, dynamic> details;
   final Duration? retryAfter;
+
+  /// `true` when this error was returned by the HTTP server; `false` when
+  /// synthesized locally by [ApiClient] (e.g. missing session or session
+  /// replaced while a refresh was in flight).
+  final bool fromServer;
 
   /// This app version is no longer supported by the server: the user has to
   /// update the app.
@@ -146,6 +152,7 @@ class ApiClient {
 
   SessionTokens? _tokens;
   Future<SessionTokens>? _refreshing;
+  SessionTokens? _refreshingFor;
 
   /// When true, a 401 response during [refresh] does not clear [_tokens] or
   /// persist `null` to storage. Used while account deletion is in progress or
@@ -159,11 +166,21 @@ class ApiClient {
   http.Client get httpClient => _http;
 
   /// Installs tokens loaded from storage (no persistence callback).
-  void restore(SessionTokens? tokens) => _tokens = tokens;
+  void restore(SessionTokens? tokens) {
+    if (!identical(_tokens, tokens)) {
+      _refreshing = null;
+      _refreshingFor = null;
+    }
+    _tokens = tokens;
+  }
 
   /// Installs tokens from a new session and persists them.
   Future<void> setSession(SessionTokens? tokens) async {
     await _onTokens(tokens);
+    if (!identical(_tokens, tokens)) {
+      _refreshing = null;
+      _refreshingFor = null;
+    }
     _tokens = tokens;
   }
 
@@ -212,7 +229,9 @@ class ApiClient {
 
   Future<SessionTokens> _fresh() async {
     final t = _tokens;
-    if (t == null) throw ApiException(401, 'unauthorized');
+    if (t == null) {
+      throw ApiException(401, 'unauthorized', fromServer: false);
+    }
     if (t.accessExpiresAt.isBefore(_now().add(const Duration(seconds: 30)))) {
       return refresh();
     }
@@ -226,31 +245,55 @@ class ApiClient {
       return await _send(method, path, body: body, auth: t.accessToken);
     } on ApiException catch (e) {
       if (e.code != 'session_expired') rethrow;
+      if (!identical(_tokens, t)) {
+        throw ApiException(401, 'unauthorized', fromServer: false);
+      }
       t = await refresh();
       return _send(method, path, body: body, auth: t.accessToken);
     }
   }
 
   /// Rotates the tokens. Terminal failures (`refresh_reused`, `session_revoked`, …)
-  /// clear the session and rethrow.
+  /// clear the session (unless [preserveSessionOn401] is set) and rethrow.
+  ///
+  /// Concurrent calls for the same session share one in-flight request; a new
+  /// session installed via [setSession] or [restore] never joins a refresh of
+  /// the previous session.
   Future<SessionTokens> refresh() {
-    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+    final current = _tokens;
+    if (current == null) {
+      return Future.error(ApiException(401, 'unauthorized', fromServer: false));
+    }
+    if (_refreshing != null && identical(_refreshingFor, current)) {
+      return _refreshing!;
+    }
+    late final Future<SessionTokens> run;
+    run = _doRefresh(current).whenComplete(() {
+      if (identical(_refreshing, run)) {
+        _refreshing = null;
+        _refreshingFor = null;
+      }
+    });
+    _refreshing = run;
+    _refreshingFor = current;
+    return run;
   }
 
-  Future<SessionTokens> _doRefresh() async {
-    final current = _tokens;
-    if (current == null) throw ApiException(401, 'unauthorized');
+  Future<SessionTokens> _doRefresh(SessionTokens current) async {
     try {
       final j = await _send('POST', '/v1/session/refresh',
           body: {'refresh_token': current.refreshToken}, auth: null);
       if (!identical(_tokens, current)) {
-        throw ApiException(401, 'unauthorized');
+        throw ApiException(401, 'unauthorized', fromServer: false);
       }
       final next = SessionTokens.fromJson(j);
       await setSession(next); // persist before first use
       return next;
     } on ApiException catch (e) {
-      if (e.status == 401 && identical(_tokens, current) && !preserveSessionOn401) {
+      if (!identical(_tokens, current)) {
+        throw ApiException(401, 'unauthorized', fromServer: false);
+      }
+      if (e.status == 401 && !preserveSessionOn401) {
         await setSession(null);
       }
       rethrow;

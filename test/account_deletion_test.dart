@@ -63,6 +63,7 @@ class _DeleteServer {
   Future<http.Response> Function(http.Request req)? onDelete;
   Future<http.Response> Function(http.Request req)? onMe;
   Future<http.Response> Function(http.Request req)? onRefresh;
+  DateTime? accessExpiresOverride;
   final loggedOutTokens = <String>[];
 
   List<Map<String, dynamic>> bodies(String path) => [
@@ -74,7 +75,9 @@ class _DeleteServer {
   Map<String, dynamic> _session(String userId, String? deviceId) =>
       SessionTokens(
         accessToken: 'access-$userId-${++_sessionCounter}',
-        accessExpiresAt: _clock().toUtc().add(const Duration(hours: 1)),
+        accessExpiresAt:
+            (accessExpiresOverride ?? _clock().add(const Duration(hours: 1)))
+                .toUtc(),
         refreshToken: 'refresh-$userId-$_sessionCounter',
         refreshExpiresAt: _clock().toUtc().add(const Duration(days: 30)),
         userId: userId,
@@ -155,6 +158,30 @@ bool _anyAccountFilesExist(Directory base, String userId) {
   return false;
 }
 
+class _FakePeriodicTimer implements Timer {
+  _FakePeriodicTimer(this.callback);
+  final void Function(Timer) callback;
+  bool _active = true;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => _ticks;
+  int _ticks = 0;
+
+  void fire() {
+    if (!_active) return;
+    _ticks++;
+    callback(this);
+  }
+
+  @override
+  void cancel() {
+    _active = false;
+  }
+}
+
 void main() {
   late Directory tmp;
   late MemoryStore kv;
@@ -209,6 +236,7 @@ void main() {
 
   ProviderContainer makeContainer({
     Future<void> Function(String step)? onWipeStep,
+    List<_FakePeriodicTimer>? timers,
   }) {
     final signOutHook = SignOutHook()
       ..register(() async => signOutHookCalls++);
@@ -223,6 +251,12 @@ void main() {
       clockProvider.overrideWithValue(() => now),
       signOutHookProvider.overrideWithValue(signOutHook),
       messengerShutdownProvider.overrideWithValue(shutdown),
+      if (timers != null)
+        reconcileTimerProvider.overrideWithValue((_, cb) {
+          final t = _FakePeriodicTimer(cb);
+          timers.add(t);
+          return t;
+        }),
       if (onWipeStep != null)
         accountWiperProvider.overrideWith((ref) {
           final api = ref.watch(apiClientProvider);
@@ -400,26 +434,98 @@ void main() {
       expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
     });
 
-    test('401 unauthorized within 24h -> wipes account and shows accountDeleted',
-        () async {
+    test('401 unauthorized alone followed by successful refresh (parallel '
+        'rotation) proves account is alive and does NOT wipe', () async {
       await seedReadyAccount('u1');
-      await AuthStore(kv).savePendingDeletion(
-          PendingDeletion('u1', now.subtract(const Duration(hours: 23))));
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(hours: 1)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      // Refresh succeeds -> live account!
+      server.onRefresh = null;
+
+      final c = makeContainer();
+      final st = await waitForStage(c, AuthStage.ready);
+      expect(st.userId, 'u1');
+      expect(server.bodies('/v1/session/refresh'), hasLength(1));
+      expect(await AuthStore(kv).loadPendingDeletion(), isNull);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+    });
+
+    test('401 unauthorized followed by server 401 refresh_invalid within 24h '
+        '-> wipes account and shows accountDeleted', () async {
+      await seedReadyAccount('u1');
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(hours: 23)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async =>
+          _DeleteServer._err(401, 'refresh_invalid');
 
       final c = makeContainer();
       final st = await waitForStage(c, AuthStage.signedOut);
       expect(st.signedOutReason, SignedOutReason.accountDeleted);
+      expect(server.bodies('/v1/session/refresh'), hasLength(1));
       expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
       expect(await AuthStore(kv).loadDevice(), isNull);
     });
 
+    test('401 unauthorized followed by refresh_reused (lost refresh response) '
+        '-> unproven, does NOT wipe', () async {
+      await seedReadyAccount('u1');
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(minutes: 10)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async => _DeleteServer._err(401, 'refresh_reused');
+
+      final c = makeContainer();
+      final st = await waitForStage(c, AuthStage.signedOut);
+      expect(st.signedOutReason, SignedOutReason.sessionEnded);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+      expect(await AuthStore(kv).loadPendingDeletion(), isNull);
+    });
+
+    test('401 unauthorized followed by offline refresh -> keeps marker and '
+        'schedules retry timer without wiping', () async {
+      await seedReadyAccount('u1');
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(minutes: 10)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async => throw const SocketException('offline');
+
+      final timers = <_FakePeriodicTimer>[];
+      final c = makeContainer(timers: timers);
+      final st = await waitForStage(c, AuthStage.ready);
+      expect(st.userId, 'u1');
+      expect(await AuthStore(kv).loadPendingDeletion(), isNotNull);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+      expect(c.read(authProvider.notifier).hasReconcileTimer, isTrue);
+    });
+
     test('401 refresh_invalid within 24h -> wipes account and shows accountDeleted',
         () async {
       await seedReadyAccount('u1', expiredAccess: true);
-      await AuthStore(kv).savePendingDeletion(
-          PendingDeletion('u1', now.subtract(const Duration(hours: 1))));
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(hours: 1)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
       server.onRefresh = (_) async =>
           _DeleteServer._err(401, 'refresh_invalid');
 
@@ -430,11 +536,18 @@ void main() {
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
     });
 
-    test('401 unauthorized after 24h -> unproven, does NOT wipe data', () async {
+    test('401 refresh_invalid after 24h -> unproven, does NOT wipe data',
+        () async {
       await seedReadyAccount('u1');
-      await AuthStore(kv).savePendingDeletion(
-          PendingDeletion('u1', now.subtract(const Duration(hours: 25))));
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(hours: 25)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async =>
+          _DeleteServer._err(401, 'refresh_invalid');
 
       final c = makeContainer();
       final st = await waitForStage(c, AuthStage.signedOut);
@@ -749,9 +862,15 @@ void main() {
       expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
 
       await seedReadyAccount('u1');
-      await AuthStore(kv).savePendingDeletion(
-          PendingDeletion('u1', now.add(const Duration(hours: 2))));
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.add(const Duration(hours: 2)),
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async =>
+          _DeleteServer._err(401, 'refresh_invalid');
 
       final c2 = makeContainer();
       final st2 = await waitForStage(c2, AuthStage.signedOut);
@@ -774,6 +893,296 @@ void main() {
       expect(await kv.read('db.key.u1'), isNull);
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
       expect(File(p.join(tmp.path, 'messenger_u2.db')).existsSync(), isTrue);
+    });
+  });
+
+  group('fix round 1 invariants', () {
+    test('local ApiClient 401 when old refresh is in flight and clock is ahead '
+        'does NOT join old refresh and does NOT wipe live account', () async {
+      await seedReadyAccount('u1');
+      final c = makeContainer();
+      await waitForStage(c, AuthStage.ready);
+
+      // Background refresh of old session starts and hangs.
+      final oldRefreshStarted = Completer<void>();
+      final finishOldRefresh = Completer<void>();
+      var refreshCalls = 0;
+      server.onRefresh = (req) async {
+        refreshCalls++;
+        if (refreshCalls == 1) {
+          oldRefreshStarted.complete();
+          await finishOldRefresh.future;
+          return _DeleteServer._err(401, 'refresh_invalid');
+        }
+        return _DeleteServer._json(200, {
+          'access_token': 'refreshed-new',
+          'access_expires_at':
+              now.add(const Duration(hours: 4)).toUtc().toIso8601String(),
+          'refresh_token': 'refreshed-new-rt',
+          'refresh_expires_at':
+              now.add(const Duration(days: 30)).toUtc().toIso8601String(),
+          'user_id': 'u1',
+          'device_id': 'd1',
+        });
+      };
+
+      final oldRefreshFuture = c.read(apiClientProvider).refresh();
+      final oldRefreshCheck = expectLater(
+        oldRefreshFuture,
+        throwsA(isA<ApiException>()
+            .having((e) => e.fromServer, 'fromServer', isFalse)),
+      );
+      await oldRefreshStarted.future;
+
+      // Simulate clock ahead by >1h: fresh passkey tokens have accessExpiresAt
+      // already in the past relative to `now`, so authPost('/v1/me/delete')
+      // calls _fresh() -> refresh() while oldRefreshFuture is still in flight.
+      // It MUST start its own refresh (refreshCalls == 2) instead of joining
+      // the old session's _refreshing.
+      server.accessExpiresOverride = now.subtract(const Duration(minutes: 10));
+      server.onDelete = (_) async {
+        if (!finishOldRefresh.isCompleted) finishOldRefresh.complete();
+        return _DeleteServer._err(503, 'internal');
+      };
+      server.onMe = (_) async =>
+          _DeleteServer._json(200, {'user_id': 'u1', 'display_name': 'Alice'});
+
+      await expectLater(
+        c.read(authProvider.notifier).deleteAccount(),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 503)),
+      );
+      expect(refreshCalls, 2);
+      await oldRefreshCheck;
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+    });
+
+    test('signOut during in-flight reconciliation aborts without wiping data',
+        () async {
+      await seedReadyAccount('u1');
+      final c = makeContainer();
+      await waitForStage(c, AuthStage.ready);
+
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now,
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
+
+      final refreshStarted = Completer<void>();
+      final finishRefresh = Completer<void>();
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async {
+        refreshStarted.complete();
+        await finishRefresh.future;
+        return _DeleteServer._err(401, 'refresh_invalid');
+      };
+
+      final reconciling =
+          c.read(authProvider.notifier).reconcilePendingDeletion();
+      await refreshStarted.future;
+
+      // User taps Sign out while reconciliation refresh is in flight.
+      await c.read(authProvider.notifier).signOut();
+      finishRefresh.complete();
+      await reconciling;
+
+      // Data MUST NOT be wiped and reason is normal signOut, not accountDeleted.
+      expect(c.read(authProvider).stage, AuthStage.signedOut);
+      expect(c.read(authProvider).signedOutReason, isNull);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+      expect(await kv.read('db.key.u1'), isNotNull);
+      expect(await AuthStore(kv).loadDevice(), isNotNull);
+    });
+
+    test('refresh_invalid on a different session than pending.refreshToken '
+        'does NOT wipe', () async {
+      await seedReadyAccount('u1', expiredAccess: true);
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.subtract(const Duration(minutes: 5)),
+        id: 'm1',
+        refreshToken: 'some-older-session-refresh-token',
+      ));
+      server.onRefresh = (_) async =>
+          _DeleteServer._err(401, 'refresh_invalid');
+
+      final c = makeContainer();
+      final st = await waitForStage(c, AuthStage.ready);
+      expect(st.userId, 'u1');
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+      expect(await AuthStore(kv).loadPendingDeletion(), isNull);
+    });
+
+    test('deleteAccount resolves existing marker before prompting passkey: '
+        'already deleted -> wipes without passkey; offline -> error without passkey',
+        () async {
+      await seedReadyAccount('u1');
+      final timers = <_FakePeriodicTimer>[];
+      final c = makeContainer(timers: timers);
+      await waitForStage(c, AuthStage.ready);
+
+      // Step 1: offline marker exists, still offline -> throws NetworkException,
+      // does NOT open passkey prompt.
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now,
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
+      server.onMe = (_) async => throw const SocketException('offline');
+
+      await expectLater(
+        c.read(authProvider.notifier).deleteAccount(),
+        throwsA(isA<NetworkException>()),
+      );
+      expect(passkeys.gets, 0);
+      expect(c.read(authProvider.notifier).hasReconcileTimer, isTrue);
+
+      // Step 2: network returns and server says account is deleted -> tapping
+      // delete resolves it immediately without asking for passkey!
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async =>
+          _DeleteServer._err(401, 'refresh_invalid');
+
+      expect(await c.read(authProvider.notifier).deleteAccount(), isTrue);
+      expect(passkeys.gets, 0);
+      expect(c.read(authProvider).stage, AuthStage.signedOut);
+      expect(
+          c.read(authProvider).signedOutReason, SignedOutReason.accountDeleted);
+      expect(c.read(authProvider.notifier).hasReconcileTimer, isFalse);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+    });
+
+    test('periodic reconcile timer retries while offline and stops once resolved',
+        () async {
+      await seedReadyAccount('u1');
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now,
+        id: 'm1',
+        refreshToken: 'init-refresh-u1',
+      ));
+      server.onMe = (_) async => throw const SocketException('offline');
+
+      final timers = <_FakePeriodicTimer>[];
+      final c = makeContainer(timers: timers);
+      await waitForStage(c, AuthStage.ready);
+      expect(timers, hasLength(1));
+      expect(c.read(authProvider.notifier).hasReconcileTimer, isTrue);
+
+      // Network returns and account is deleted -> timer tick reconciles & stops.
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+      server.onRefresh = (_) async =>
+          _DeleteServer._err(401, 'refresh_invalid');
+
+      timers.single.fire();
+      final st = await waitForStage(c, AuthStage.signedOut);
+      expect(st.signedOutReason, SignedOutReason.accountDeleted);
+      expect(c.read(authProvider.notifier).hasReconcileTimer, isFalse);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+    });
+
+    test('confirmed leftover wipe of A during reconcilePendingDeletion and '
+        'onSessionLost does NOT touch B screen, session, messenger, or pending keys',
+        () async {
+      await _seedAccountFiles(tmp, 'u1');
+      await kv.write('db.key.u1', 'k1');
+      await seedReadyAccount('u2', deviceId: 'd2', secret: 'sec2');
+      final c = makeContainer();
+      await waitForStage(c, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'u2');
+
+      // Leftover confirmed marker for u1 appears (e.g. partial wipe retry).
+      await AuthStore(kv).savePendingDeletion(
+          PendingDeletion('u1', now, id: 'old-u1', confirmed: true));
+      final bPendingBefore = await kv.read('e2ee.keys.pending');
+      expect(bPendingBefore, isNotNull);
+
+      await c.read(authProvider.notifier).reconcilePendingDeletion();
+      // u1 is wiped; u2 is completely untouched!
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+      expect(await kv.read('db.key.u1'), isNull);
+      expect(await AuthStore(kv).loadPendingDeletion(), isNull);
+      expect(c.read(authProvider).stage, AuthStage.ready);
+      expect(c.read(authProvider).userId, 'u2');
+      expect(shutdownCalls, 0);
+      expect(push.clearedNotifications, 0);
+      expect(await kv.read('e2ee.keys.pending'), bPendingBefore);
+      expect((await AuthStore(kv).loadSession())?.userId, 'u2');
+
+      // Also verify onSessionLost for u2 with confirmed leftover marker for u1:
+      // finishes wiping u1 and signs u2 out with sessionEnded (NOT accountDeleted).
+      await _seedAccountFiles(tmp, 'u1');
+      await AuthStore(kv).savePendingDeletion(
+          PendingDeletion('u1', now, id: 'old-u1-2', confirmed: true));
+      await c.read(authProvider.notifier).onSessionLost();
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+      expect(c.read(authProvider).stage, AuthStage.signedOut);
+      expect(c.read(authProvider).signedOutReason, SignedOutReason.sessionEnded);
+      expect(File(p.join(tmp.path, 'messenger_u2.db')).existsSync(), isTrue);
+    });
+
+    test('stale reconciliation finishing alive does not clear a newer marker, '
+        'and deleteAccount waits for in-flight reconciliation', () async {
+      await seedReadyAccount('u1');
+      final c = makeContainer();
+      await waitForStage(c, AuthStage.ready);
+
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now,
+        id: 'marker-1',
+        refreshToken: 'init-refresh-u1',
+      ));
+
+      final meStarted = Completer<void>();
+      final finishMe = Completer<void>();
+      server.onMe = (_) async {
+        if (!meStarted.isCompleted) meStarted.complete();
+        await finishMe.future;
+        return _DeleteServer._json(200, {'user_id': 'u1', 'display_name': 'Alice'});
+      };
+
+      // Start reconciliation for marker-1.
+      final rec = c.read(authProvider.notifier).reconcilePendingDeletion();
+      await meStarted.future;
+
+      // Case A: if a newer marker-2 is written while marker-1 is in flight,
+      // marker-1 finishing "alive" must NOT clear marker-2.
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now.add(const Duration(seconds: 5)),
+        id: 'marker-2',
+        refreshToken: 'init-refresh-u1',
+      ));
+      finishMe.complete();
+      await rec;
+      final afterRec = await AuthStore(kv).loadPendingDeletion();
+      expect(afterRec?.id, 'marker-2');
+
+      // Case B: deleteAccount waits for an in-flight reconciliation before
+      // starting passkey/delete.
+      final me2Started = Completer<void>();
+      final finishMe2 = Completer<void>();
+      server.onMe = (_) async {
+        if (!me2Started.isCompleted) me2Started.complete();
+        await finishMe2.future;
+        return _DeleteServer._json(200, {'user_id': 'u1', 'display_name': 'Alice'});
+      };
+
+      final rec2 = c.read(authProvider.notifier).reconcilePendingDeletion();
+      await me2Started.future;
+      final del = c.read(authProvider.notifier).deleteAccount();
+      // Passkey must NOT have been requested while rec2 is still running.
+      await Future<void>.delayed(Duration.zero);
+      expect(passkeys.gets, 0);
+
+      finishMe2.complete();
+      await rec2;
+      expect(await del, isTrue);
+      expect(passkeys.gets, 1);
     });
   });
 }

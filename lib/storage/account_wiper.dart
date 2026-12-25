@@ -66,7 +66,19 @@ class AccountWiper {
   /// Deletes all local data for [userId]. Returns `true` if every critical
   /// step succeeded (and `auth.pending_deletion` was cleared), or `false` if
   /// any critical step failed (in which case the marker is kept for retry).
-  Future<bool> wipe(String userId) async {
+  ///
+  /// When [isCurrentAccount] is `false` (finishing a leftover wipe of account A
+  /// while account B is signed in), shared active-session resources
+  /// (`shutdownMessenger`, `e2ee.keys.pending`, `clearNotifications`) are left
+  /// untouched so account B is unaffected.
+  ///
+  /// When [expectedMarkerId] is provided, `auth.pending_deletion` is cleared
+  /// only if the stored marker still has that id.
+  Future<bool> wipe(
+    String userId, {
+    bool isCurrentAccount = true,
+    String? expectedMarkerId,
+  }) async {
     var hadError = false;
 
     Future<void> runCritical(String name, Future<void> Function() action) async {
@@ -80,8 +92,10 @@ class AccountWiper {
     }
 
     // 1. Stop messenger and wait for the account database to close before
-    // deleting any database files.
-    await runCritical('shutdownMessenger', shutdownMessenger);
+    // deleting any database files (only when wiping the active account).
+    await runCritical('shutdownMessenger', () async {
+      if (isCurrentAccount) await shutdownMessenger();
+    });
 
     // 2. Delete messenger_<userId>.db and SQLite sidecar files.
     await runCritical('deleteDatabase', () async {
@@ -139,9 +153,11 @@ class AccountWiper {
       if (ownsDevice) await authStore.saveDevice(null);
     });
 
-    // 9. Discard unactivated pending E2EE keys (never accepted by the server;
-    // safe even if another account owns auth.device).
-    await runCritical('deletePendingDeviceKeys', deviceKeys.discardPending);
+    // 9. Discard unactivated pending E2EE keys only when wiping the active
+    // account (another account signed in on this phone may own pending keys).
+    await runCritical('deletePendingDeviceKeys', () async {
+      if (isCurrentAccount) await deviceKeys.discardPending();
+    });
 
     // 10. Clear persisted and in-memory session ONLY if it belongs to userId.
     await runCritical('deleteSession', () async {
@@ -152,19 +168,27 @@ class AccountWiper {
       clearInMemorySession?.call(userId);
     });
 
-    // 11. Best-effort clear delivered OS notifications.
+    // 11. Best-effort clear delivered OS notifications (only for the active
+    // account so another signed-in account keeps its notifications).
     await onStep?.call('clearNotifications');
-    try {
-      await clearNotifications();
-    } on Object catch (e) {
-      if (kDebugMode) debugPrint('AccountWiper.clearNotifications failed: $e');
+    if (isCurrentAccount) {
+      try {
+        await clearNotifications();
+      } on Object catch (e) {
+        if (kDebugMode) debugPrint('AccountWiper.clearNotifications failed: $e');
+      }
     }
 
     // 12. Clear the pending-deletion marker LAST, only when all critical steps
-    // succeeded.
+    // succeeded and the marker still matches expectedMarkerId (if supplied).
     if (!hadError) {
-      await runCritical(
-          'clearPendingDeletion', () => authStore.savePendingDeletion(null));
+      await runCritical('clearPendingDeletion', () async {
+        if (expectedMarkerId != null && expectedMarkerId.isNotEmpty) {
+          final current = await authStore.loadPendingDeletion();
+          if (current == null || current.id != expectedMarkerId) return;
+        }
+        await authStore.savePendingDeletion(null);
+      });
     }
 
     return !hadError;
