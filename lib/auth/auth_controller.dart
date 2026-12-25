@@ -373,7 +373,9 @@ class AuthController extends Notifier<AuthState> {
       if (existing.confirmed) {
         final wasCurrent = await _wipeConfirmedPending(existing);
         if (wasCurrent) return true;
-      } else if (existing.userId == targetUserId) {
+      } else if (existing.userId == targetUserId &&
+          (existing.refreshToken == null ||
+              _api.tokens?.refreshToken == existing.refreshToken)) {
         final outcome = await _reconcilePendingDeletion(existing);
         switch (outcome) {
           case _ReconcileOutcome.deleted:
@@ -471,6 +473,9 @@ class AuthController extends Notifier<AuthState> {
           keepPreserveOn401 = true;
           rethrow;
         }
+        if (outcome == _ReconcileOutcome.alive) {
+          rethrow;
+        }
         return outcome == _ReconcileOutcome.deleted;
       }
       if (e.status >= 400 && e.status < 500) {
@@ -523,6 +528,7 @@ class AuthController extends Notifier<AuthState> {
   Future<void> reconcilePendingDeletion() async {
     if (_deletingAccount) return;
     final pending = await _store.loadPendingDeletion();
+    if (_deletingAccount) return;
     if (pending == null) {
       _cancelReconcileTimer();
       return;
@@ -715,6 +721,7 @@ class AuthController extends Notifier<AuthState> {
   Future<void> onSessionLost() async {
     if (_deletingAccount) return;
     final pending = await _store.loadPendingDeletion();
+    if (_deletingAccount) return;
     if (pending != null) {
       if (pending.confirmed) {
         final wasCurrent = await _wipeConfirmedPending(pending);

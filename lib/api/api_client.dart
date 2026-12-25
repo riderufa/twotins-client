@@ -153,6 +153,7 @@ class ApiClient {
   SessionTokens? _tokens;
   Future<SessionTokens>? _refreshing;
   SessionTokens? _refreshingFor;
+  int _sessionEpoch = 0;
 
   /// When true, a 401 response during [refresh] does not clear [_tokens] or
   /// persist `null` to storage. Used while account deletion is in progress or
@@ -168,6 +169,7 @@ class ApiClient {
   /// Installs tokens loaded from storage (no persistence callback).
   void restore(SessionTokens? tokens) {
     if (!identical(_tokens, tokens)) {
+      _sessionEpoch++;
       _refreshing = null;
       _refreshingFor = null;
     }
@@ -176,12 +178,13 @@ class ApiClient {
 
   /// Installs tokens from a new session and persists them.
   Future<void> setSession(SessionTokens? tokens) async {
+    final epoch = ++_sessionEpoch;
+    _refreshing = null;
+    _refreshingFor = null;
     await _onTokens(tokens);
-    if (!identical(_tokens, tokens)) {
-      _refreshing = null;
-      _refreshingFor = null;
+    if (_sessionEpoch == epoch) {
+      _tokens = tokens;
     }
-    _tokens = tokens;
   }
 
   // ---- Unauthenticated ----
@@ -267,8 +270,9 @@ class ApiClient {
     if (_refreshing != null && identical(_refreshingFor, current)) {
       return _refreshing!;
     }
+    final epoch = _sessionEpoch;
     late final Future<SessionTokens> run;
-    run = _doRefresh(current).whenComplete(() {
+    run = _doRefresh(current, epoch).whenComplete(() {
       if (identical(_refreshing, run)) {
         _refreshing = null;
         _refreshingFor = null;
@@ -279,18 +283,18 @@ class ApiClient {
     return run;
   }
 
-  Future<SessionTokens> _doRefresh(SessionTokens current) async {
+  Future<SessionTokens> _doRefresh(SessionTokens current, int epoch) async {
     try {
       final j = await _send('POST', '/v1/session/refresh',
           body: {'refresh_token': current.refreshToken}, auth: null);
-      if (!identical(_tokens, current)) {
+      if (_sessionEpoch != epoch || !identical(_tokens, current)) {
         throw ApiException(401, 'unauthorized', fromServer: false);
       }
       final next = SessionTokens.fromJson(j);
       await setSession(next); // persist before first use
       return next;
     } on ApiException catch (e) {
-      if (!identical(_tokens, current)) {
+      if (_sessionEpoch != epoch || !identical(_tokens, current)) {
         throw ApiException(401, 'unauthorized', fromServer: false);
       }
       if (e.status == 401 && !preserveSessionOn401) {
