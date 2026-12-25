@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -387,6 +388,235 @@ void main() {
     expect(await ids('signed_prekeys', 'retired_at IS NOT NULL'), {1, 2});
     expect(await ids('kyber_prekeys', 'is_last_resort = 1 AND retired_at IS NOT NULL'),
         {101, lastResort});
+  });
+
+  group('one-time prekey replacement after database loss', () {
+    Future<void> loseDatabase() async {
+      await bob.close();
+      for (final f in tmp.listSync()) {
+        if (f.path.contains('bob')) f.deleteSync(recursive: true);
+      }
+      await bob.open();
+    }
+
+    test('first import right after registration sets no replace mark and does '
+        'no extra publish', () async {
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+      await maintainer().refresh();
+      expect(server.publishes, isEmpty);
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+    });
+
+    test('database lost before first publish: replaces all stale server keys '
+        'and a new peer decrypts on the first try', () async {
+      // Bob has never published yet (nextPrekeyId == null), but open() already
+      // dropped one-time prekeys from secure storage.
+      final active = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
+      expect(active.nextPrekeyId, isNull);
+      expect(active.prekeys, isEmpty);
+      expect(active.kyberPrekeys, isEmpty);
+
+      final oldEcIds = Set<int>.from(server.ec.keys);
+      final oldKemIds = Set<int>.from(server.kem.keys);
+      expect(oldEcIds, hasLength(100));
+      expect(oldKemIds, hasLength(100));
+
+      await loseDatabase();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+
+      // Even though the server still reports 100/100 keys, the first publish
+      // sends a full target batch with replace_one_time: true and rotates
+      // signed/last-resort keys.
+      await maintainer().refresh();
+      expect(server.publishes, hasLength(1));
+      final p = server.publishes.single;
+      expect(p['replace_one_time'], isTrue);
+      expect(keyIds(p, 'one_time_prekeys'), hasLength(100));
+      expect(keyIds(p, 'pq_one_time_prekeys'), hasLength(100));
+      expect(p['signed_prekey'], isNotNull);
+      expect(p['pq_last_resort_prekey'], isNotNull);
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+      expect(await bob.store.pendingKeyUpload(), isNull);
+
+      // No old one-time keys remain on the server and no ids were reused.
+      expect(server.ec.keys.toSet().intersection(oldEcIds), isEmpty);
+      expect(server.kem.keys.toSet().intersection(oldKemIds), isEmpty);
+      expect(server.counts, {'one_time_prekeys': 100, 'pq_one_time_prekeys': 100});
+
+      // A new peer claims a bundle and sends the first message: decrypts on
+      // the first try.
+      final alice = Party('alice', 'dev-alice', tmp.path);
+      await alice.init();
+      addTearDown(alice.close);
+      await alice.addContact(bob);
+      await bob.addContact(alice);
+
+      final ct = await alice.encryptFor(bob, 'привет с первого раза',
+          bundle: server.claim());
+      expect(await bob.decryptFrom(alice, ct), 'привет с первого раза');
+
+      // Subsequent publishes go out without replace_one_time.
+      server.drain(85);
+      await maintainer().refresh();
+      expect(server.publishes, hasLength(2));
+      expect(server.publishes.last.containsKey('replace_one_time'), isFalse);
+    });
+
+    test('database lost after a publish (even if secure storage somehow kept '
+        'one-time keys): nextPrekeyId != null still triggers replacement',
+        () async {
+      server.drain(90);
+      await maintainer().refresh();
+      final active = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
+      expect(active.nextPrekeyId, isNotNull);
+      // Simulate one-time keys still present in secure storage alongside
+      // nextPrekeyId != null.
+      await bob.kv.write(
+        DeviceKeyStore.activeKeyFor(bob.userId),
+        jsonEncode(active
+            .copyWith(
+              prekeys: [bob.keys.prekeys.first],
+              kyberPrekeys: [bob.keys.kyberPrekeys.first],
+            )
+            .toJson()),
+      );
+
+      await loseDatabase();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+      // Re-open also dropped the leftover one-time keys from secure storage.
+      final cleaned = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
+      expect(cleaned.prekeys, isEmpty);
+      expect(cleaned.kyberPrekeys, isEmpty);
+
+      await maintainer().refresh();
+      expect(server.publishes.last['replace_one_time'], isTrue);
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+    });
+
+    test('interrupted dropActivePrekeys is retried on next SignalStore.open',
+        () async {
+      // Simulate a crash between initial import and dropActivePrekeys by
+      // restoring the initial material with one-time keys into secure storage.
+      await bob.kv.write(
+        DeviceKeyStore.activeKeyFor(bob.userId),
+        jsonEncode(bob.keys.toJson()),
+      );
+      expect((await DeviceKeyStore(bob.kv, bob.userId).active())!.prekeys,
+          isNotEmpty);
+
+      await bob.close();
+      await bob.open();
+      final after = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
+      expect(after.prekeys, isEmpty);
+      expect(after.kyberPrekeys, isEmpty);
+      // Same device_id in existing DB: no re-import and no replace mark.
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+    });
+
+    test('mark survives restart before send, network error, lost response and '
+        'server failure until 200', () async {
+      await loseDatabase();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+
+      // Restart before any publish ran: mark survives.
+      await bob.close();
+      await bob.open();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+
+      // Network failure during publish: batch stays pending, mark stays set.
+      server.failPublish.add('network');
+      await maintainer().refresh();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+      final pending = (await bob.store.pendingKeyUpload())!;
+      expect(pending['replace_one_time'], isTrue);
+
+      // Restart after pending batch was stored: same batch_id is retried.
+      await bob.close();
+      await bob.open();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+
+      // Lost response (server applied it, client timed out): mark stays set.
+      server.failPublish.add('lost');
+      await maintainer().refresh();
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+      expect(server.counts, {'one_time_prekeys': 100, 'pq_one_time_prekeys': 100});
+      server.drain(5); // 5 new keys claimed before retry
+
+      // Retry with the same batch_id succeeds -> mark cleared, claimed keys
+      // stay gone.
+      await maintainer().refresh();
+      expect(server.publishes.map((p) => p['batch_id']),
+          [pending['batch_id'], pending['batch_id']]);
+      expect(server.counts, {'one_time_prekeys': 95, 'pq_one_time_prekeys': 95});
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+      expect(await bob.store.pendingKeyUpload(), isNull);
+    });
+
+    test('prekey_limit on replace: room uses full limit, flag is preserved, '
+        'and empty one-time list with flag is still sent', () async {
+      // Fill server to 500/500 with stale keys, then lose DB.
+      for (var i = 0; i < 400; i++) {
+        server.ec[10000 + i] = server.ec.values.first;
+        server.kem[10000 + i] = server.kem.values.first;
+      }
+      expect(server.counts, {'one_time_prekeys': 500, 'pq_one_time_prekeys': 500});
+      await loseDatabase();
+
+      // Case 1: server rejects attempt 0 with prekey_limit even though count
+      // is 500. Trimming must use full serverMax (not 500 - count = 0) and
+      // keep replace_one_time: true.
+      server.failPublish.add('limit');
+      final m = maintainer();
+      await m.refresh();
+      expect(m.lastError, isNull);
+      expect(server.publishes, hasLength(2));
+      expect(server.publishes[1]['replace_one_time'], isTrue);
+      expect(keyIds(server.publishes[1], 'one_time_prekeys'), hasLength(100));
+      expect(keyIds(server.publishes[1], 'pq_one_time_prekeys'), hasLength(100));
+      expect(server.counts, {'one_time_prekeys': 100, 'pq_one_time_prekeys': 100});
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+
+      // Case 2: server has a lower limit (50 < 100) and pending upload has NO
+      // signed/last-resort keys (only replace_one_time: true + one-time keys).
+      // After trimming to 0 one-time keys, the empty batch with
+      // replace_one_time: true is STILL sent so stale keys are deleted.
+      await loseDatabase();
+      server.limit = 50;
+      await bob.store.prepareKeyUpload(
+        ecCount: 100,
+        kemCount: 100,
+        rotate: false,
+        replaceOneTime: true,
+        now: now,
+      );
+      server.publishes.clear();
+      await maintainer(policy: const PrekeyPolicy(lowWater: 0)).refresh();
+      // The pending batch (no signed/last-resort keys) went through 3 attempts:
+      // 100 -> trimmed to serverMax (100) -> trimmed to 0 with replace_one_time: true.
+      // Because keysRotatedAt was 0 on re-import, the second part of _cycle
+      // then ran a normal rotation (without replace_one_time).
+      expect(server.publishes.length, greaterThanOrEqualTo(3));
+      final emptyReplace = server.publishes[2];
+      expect(emptyReplace['replace_one_time'], isTrue);
+      expect(emptyReplace['signed_prekey'], isNull);
+      expect(emptyReplace['pq_last_resort_prekey'], isNull);
+      expect(keyIds(emptyReplace, 'one_time_prekeys'), isEmpty);
+      expect(keyIds(emptyReplace, 'pq_one_time_prekeys'), isEmpty);
+      expect(server.counts, {'one_time_prekeys': 0, 'pq_one_time_prekeys': 0});
+      expect(await bob.store.needsOneTimePrekeyReplace(), isFalse);
+      for (final followUp in server.publishes.skip(3)) {
+        expect(followUp.containsKey('replace_one_time'), isFalse);
+      }
+
+      // Case 3: server rejects all 3 attempts -> batch abandoned, mark stays.
+      await loseDatabase();
+      server.failPublish.addAll(['limit', 'limit', 'limit']);
+      final m3 = maintainer();
+      await m3.refresh();
+      expect((m3.lastError as ApiException).code, 'prekey_limit');
+      expect(await bob.store.pendingKeyUpload(), isNull);
+      expect(await bob.store.needsOneTimePrekeyReplace(), isTrue);
+    });
   });
 
   test('a clock set back does not block the rotation', () async {

@@ -682,22 +682,31 @@ storage    ChatRepository (+ ChatWriter for writes inside a unit), AppDb
 
   A run first re-sends a pending upload (crash, no network, lost response) instead of generating new keys. The
   server ignores a repeated `batch_id` (applied last), so keys claimed between the lost response and the retry are
-  not handed out again. `prekey_limit` rejects the whole request, so none of its keys are on the server: the batch
-  is trimmed to `500 − count` per kind and sent under a new `batch_id`; if it is rejected again (a lower server
-  limit), the one-time keys are dropped and only a rotation goes out; if even that is rejected, the batch is
-  abandoned (its signed / last-resort keys retired) and the rotation is retried on the next run. Private records of
-  dropped one-time keys are kept, because an earlier attempt that timed out on the phone may still be applied by
-  the server; they are never re-sent, and the id counters do not go back. Network errors leave the batch pending
-  for the next trigger; a terminal `401` signs out. A run never blocks sending or receiving; retired keys are
-  cleaned up before anything else, so a stuck batch does not stop that.
+  not handed out again (nor deleted again). `prekey_limit` rejects the whole request, so none of its keys are on
+  the server: the batch is trimmed to `500 − count` per kind (or the full limit when `replace_one_time: true`,
+  since old keys will be deleted) and sent under a new `batch_id`; if it is rejected again (a lower server
+  limit), the one-time keys are dropped and only a rotation (or an empty `replace_one_time: true` batch, which
+  still deletes stale keys on the server) goes out; if even that is rejected, the batch is abandoned (its signed /
+  last-resort keys retired, keeping any replacement mark) and the rotation is retried on the next run. Private
+  records of dropped one-time keys are kept, because an earlier attempt that timed out on the phone may still be
+  applied by the server; they are never re-sent, and the id counters do not go back. Network errors leave the batch
+  pending for the next trigger; a terminal `401` signs out. A run never blocks sending or receiving; retired keys
+  are cleaned up before anything else, so a stuck batch does not stop that.
 
   One run at a time: a call during a run sets a flag and the run repeats once it is done.
   Ids wrap like Signal's: after `0xFFFFFF` back to 1, skipping ids still in the local table (Kyber one-time and
   last-resort prekeys share one id space). A re-import (`SignalStore.open` with a new `device_id` or a lost
   database) continues from the next ids recorded in secure storage and imports the current and previous signed
-  and last-resort prekeys, both not yet retired; since the server may still hand out either, the next run rotates
-  and retires them, so both get the full grace period. Secure storage keeps only one previous key of each kind:
-  after a re-import, a bundle claimed before the last-but-one rotation no longer decrypts.
+  and last-resort prekeys, both not yet retired. If secure storage no longer holds the initial one-time prekeys or
+  a publish has already occurred (`nextPrekeyId != null`), `SignalStore.open` also writes
+  `kv.replace_one_time_prekeys` in the same transaction: the next `PrekeyMaintainer` run prepares a full target
+  batch of both kinds together with a signed/last-resort rotation and publishes with `replace_one_time: true`,
+  deleting all stale one-time prekeys on the server atomically so new peers decrypt on the first try. The mark is
+  cleared only after a `200` response to a batch carrying `replace_one_time: true` (in the same transaction as
+  clearing `pending_key_upload`), so restarts, network drops and server rejections never lose it. `dropActivePrekeys`
+  is retried on every `SignalStore.open` so a crash right after the initial import does not leave one-time private
+  keys in secure storage. Secure storage keeps only one previous key of each kind: after a re-import, a bundle
+  claimed before the last-but-one rotation no longer decrypts.
 - **Errors:** Rust returns a typed `SignalError` (`UntrustedIdentity`, `InvalidMessage`, `DuplicateMessage`,
   `InvalidKeyId`, `SessionNotFound`, `AddressMismatch`, `Internal`), mapped to `SignalProtocolException` subclasses.
 - **Build:** Android: Cargokit (`rust_builder/`) runs cargo for each ABI during `flutter build apk`, with the app's NDK.
@@ -718,8 +727,6 @@ storage    ChatRepository (+ ChatWriter for writes inside a unit), AppDb
   without it (PQXDH does not need one), so retries do not waste claimed keys.
 
 ## Known gaps
-- If the database is lost while both `install_id` markers and secure storage remain intact, the one-time prekeys still on the
-  server have no private part on the phone; there is no API to replace them all yet. Ids are not reused.
 - Restoring an older backup onto the same device is not caught by the paired `install_id` marker: keychain and files still match, so Signal ratchet state rolls back to the backup point.
 - A socket the OS dropped silently in the background still looks open on resume, so `reconnectNow` keeps it;
   live events resume only when the ping (30 s) notices. The inbox is fetched on resume anyway.
