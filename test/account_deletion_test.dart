@@ -19,6 +19,7 @@ import 'package:path/path.dart' as p;
 class _FakePasskeys implements PasskeyGateway {
   int gets = 0;
   PasskeyFailure? failNext;
+  String? nextUserHandle = 'dTEtaGFuZGxl'; // base64url("u1-handle")
 
   @override
   Future<Map<String, dynamic>> create(Map<String, dynamic> options) async =>
@@ -30,7 +31,13 @@ class _FakePasskeys implements PasskeyGateway {
     failNext = null;
     if (f != null) throw PasskeyException(f);
     gets++;
-    return {'id': 'cred', 'type': 'public-key', 'response': {}};
+    return {
+      'id': 'cred',
+      'type': 'public-key',
+      'response': {
+        if (nextUserHandle != null) 'userHandle': nextUserHandle,
+      },
+    };
   }
 }
 
@@ -226,7 +233,10 @@ void main() {
       sessionId: 'sess-$userId',
     ));
     await store.saveDevice(DeviceCredentials(userId, deviceId, secret));
-    final keys = DeviceKeyStore(kv);
+    await store.savePasskeyHandle(
+        base64Url.encode(utf8.encode('$userId-handle')).replaceAll('=', ''),
+        userId);
+    final keys = DeviceKeyStore(kv, userId);
     final mat = await keys.pendingOrGenerate();
     await keys.activate(mat);
     await keys.pendingOrGenerate();
@@ -264,10 +274,12 @@ void main() {
           return AccountWiper(
             kv: kv,
             authStore: ref.watch(authStoreProvider),
-            deviceKeys: ref.watch(deviceKeyStoreProvider),
+            deviceKeysFor: (uid) => ref.read(deviceKeyStoreProvider(uid)),
             settings: ref.watch(settingsStoreProvider),
             shutdownMessenger: () =>
                 ref.read(messengerShutdownProvider).shutdown(),
+            waitForMessengerClose: (uid) =>
+                ref.read(messengerShutdownProvider).waitForClose(uid),
             clearNotifications: () =>
                 ref.read(pushGatewayProvider).clearNotifications(),
             supportDirectory: () async => tmp,
@@ -320,10 +332,12 @@ void main() {
     expect(await kv.read('db.key.u1'), isNull);
     expect(await kv.read('pref.read_receipts.u1'), isNull);
     expect(await AuthStore(kv).loadSession(), isNull);
-    expect(await AuthStore(kv).loadDevice(), isNull);
+    expect(await AuthStore(kv).loadDevice('u1'), isNull);
     expect(await AuthStore(kv).loadPendingDeletion(), isNull);
-    expect(await DeviceKeyStore(kv).active(), isNull);
-    expect(await kv.read('e2ee.keys.pending'), isNull);
+    expect(await DeviceKeyStore(kv, 'u1').active(), isNull);
+    expect(await kv.read(DeviceKeyStore.pendingKeyFor('u1')), isNull);
+    expect(
+        await AuthStore(kv).findUserIdByPasskeyHandle('dTEtaGFuZGxl'), isNull);
   });
 
   test('cancelled passkey changes nothing', () async {
@@ -475,7 +489,7 @@ void main() {
       expect(server.bodies('/v1/session/refresh'), hasLength(1));
       expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
-      expect(await AuthStore(kv).loadDevice(), isNull);
+      expect(await AuthStore(kv).loadDevice('u1'), isNull);
     });
 
     test('401 unauthorized followed by refresh_reused (lost refresh response) '
@@ -555,7 +569,7 @@ void main() {
       expect(st.signedOutReason, SignedOutReason.sessionEnded);
       expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
       expect(await kv.read('db.key.u1'), isNotNull);
-      expect(await AuthStore(kv).loadDevice(), isNotNull);
+      expect(await AuthStore(kv).loadDevice('u1'), isNotNull);
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
     });
 
@@ -571,7 +585,7 @@ void main() {
       expect(st.signedOutReason, SignedOutReason.sessionEnded);
       expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
       expect(await kv.read('db.key.u1'), isNotNull);
-      expect(await AuthStore(kv).loadDevice(), isNotNull);
+      expect(await AuthStore(kv).loadDevice('u1'), isNotNull);
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
     });
 
@@ -600,8 +614,8 @@ void main() {
     expect(st.signedOutReason, SignedOutReason.sessionEnded);
     expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
     expect(await kv.read('db.key.u1'), isNotNull);
-    expect(await AuthStore(kv).loadDevice(), isNotNull);
-    expect(await DeviceKeyStore(kv).active(), isNotNull);
+    expect(await AuthStore(kv).loadDevice('u1'), isNotNull);
+    expect(await DeviceKeyStore(kv, 'u1').active(), isNotNull);
   });
 
   test('background 401 and refresh 401 during in-flight deletion do not '
@@ -665,7 +679,8 @@ void main() {
         deviceId: 'd1',
       ));
       await store.saveDevice(const DeviceCredentials('u1', 'd1', 'sec1'));
-      final keys = DeviceKeyStore(stepKv);
+      await store.savePasskeyHandle('dTEtaGFuZGxl', 'u1');
+      final keys = DeviceKeyStore(stepKv, 'u1');
       await keys.activate(await keys.pendingOrGenerate());
       await keys.pendingOrGenerate();
       await stepKv.write('db.key.u1', 'k1');
@@ -678,7 +693,6 @@ void main() {
       final wiper1 = AccountWiper(
         kv: stepKv,
         authStore: store,
-        deviceKeys: keys,
         settings: SettingsStore(stepKv),
         shutdownMessenger: () async {},
         clearNotifications: () async {},
@@ -697,7 +711,6 @@ void main() {
       final wiper2 = AccountWiper(
         kv: stepKv,
         authStore: store,
-        deviceKeys: keys,
         settings: SettingsStore(stepKv),
         shutdownMessenger: () async {},
         clearNotifications: () async {},
@@ -709,9 +722,10 @@ void main() {
       expect(await stepKv.read('db.key.u1'), isNull);
       expect(await stepKv.read('pref.read_receipts.u1'), isNull);
       expect(await store.loadSession(), isNull);
-      expect(await store.loadDevice(), isNull);
+      expect(await store.loadDevice('u1'), isNull);
       expect(await keys.active(), isNull);
-      expect(await stepKv.read('e2ee.keys.pending'), isNull);
+      expect(await stepKv.read(DeviceKeyStore.pendingKeyFor('u1')), isNull);
+      expect(await store.findUserIdByPasskeyHandle('dTEtaGFuZGxl'), isNull);
       expect(await store.loadPendingDeletion(), isNull);
     }
   });
@@ -753,7 +767,7 @@ void main() {
       // Account u2 was previously active on this phone.
       final store = AuthStore(kv);
       await store.saveDevice(const DeviceCredentials('u2', 'd2', 'sec2'));
-      final keys = DeviceKeyStore(kv);
+      final keys = DeviceKeyStore(kv, 'u2');
       final u2Active = await keys.pendingOrGenerate();
       await keys.activate(u2Active);
       await kv.write('db.key.u2', 'secret-db-key-u2');
@@ -775,7 +789,7 @@ void main() {
       final c = makeContainer();
       await waitForStage(c, AuthStage.deviceConflict);
       // Pending keys were generated during _setupDevice for u1.
-      expect(await kv.read('e2ee.keys.pending'), isNotNull);
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('u1')), isNotNull);
 
       expect(await c.read(authProvider.notifier).deleteAccount(), isTrue);
 
@@ -787,8 +801,8 @@ void main() {
       // u1's session and pending keys are gone; u2's device, active keys, and
       // files are untouched!
       expect(await store.loadSession(), isNull);
-      expect(await kv.read('e2ee.keys.pending'), isNull);
-      expect((await store.loadDevice())?.userId, 'u2');
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('u1')), isNull);
+      expect((await store.loadDevice('u2'))?.userId, 'u2');
       expect((await keys.active())?.registrationId, u2Active.registrationId);
       expect(await kv.read('db.key.u2'), 'secret-db-key-u2');
       expect(File(p.join(tmp.path, 'messenger_u2.db')).existsSync(), isTrue);
@@ -810,16 +824,16 @@ void main() {
 
       final c = makeContainer();
       await waitForStage(c, AuthStage.deviceConflict);
-      expect(await kv.read('e2ee.keys.pending'), isNotNull);
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('u1')), isNotNull);
 
       expect(await c.read(authProvider.notifier).deleteAccount(), isTrue);
       expect(c.read(authProvider).stage, AuthStage.signedOut);
       expect(
           c.read(authProvider).signedOutReason, SignedOutReason.accountDeleted);
       expect(await store.loadSession(), isNull);
-      expect(await store.loadDevice(), isNull);
-      expect(await kv.read('e2ee.keys.pending'), isNull);
-      expect(await DeviceKeyStore(kv).active(), isNull);
+      expect(await store.loadDevice('u1'), isNull);
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('u1')), isNull);
+      expect(await DeviceKeyStore(kv, 'u1').active(), isNull);
     });
   });
 
@@ -834,7 +848,6 @@ void main() {
       final wiper = AccountWiper(
         kv: kv,
         authStore: store,
-        deviceKeys: DeviceKeyStore(kv),
         settings: SettingsStore(kv),
         shutdownMessenger: () async => throw StateError('shutdown boom'),
         clearNotifications: () => push.clearNotifications(),
@@ -845,7 +858,7 @@ void main() {
       expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
       expect(await kv.read('db.key.u1'), isNull);
       expect(await store.loadSession(), isNull);
-      expect(await store.loadDevice(), isNull);
+      expect(await store.loadDevice('u1'), isNull);
       expect(push.clearedNotifications, 1);
       expect(await store.loadPendingDeletion(), isNotNull);
     });
@@ -994,7 +1007,7 @@ void main() {
       expect(c.read(authProvider).signedOutReason, isNull);
       expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
       expect(await kv.read('db.key.u1'), isNotNull);
-      expect(await AuthStore(kv).loadDevice(), isNotNull);
+      expect(await AuthStore(kv).loadDevice('u1'), isNotNull);
     });
 
     test('refresh_invalid on a different session than pending.sessionId '
@@ -1096,21 +1109,33 @@ void main() {
       expect(c.read(authProvider).userId, 'u2');
 
       // Leftover confirmed marker for u1 appears (e.g. partial wipe retry).
+      await AuthStore(kv).saveDevice(const DeviceCredentials('u1', 'd1', 's1'));
+      await AuthStore(kv).savePasskeyHandle('dTEtaGFuZGxl', 'u1');
+      final u1Keys = DeviceKeyStore(kv, 'u1');
+      await u1Keys.activate(await u1Keys.pendingOrGenerate());
+      await u1Keys.pendingOrGenerate();
       await AuthStore(kv).savePendingDeletion(
           PendingDeletion('u1', now, id: 'old-u1', confirmed: true));
-      final bPendingBefore = await kv.read('e2ee.keys.pending');
+      final bPendingBefore = await kv.read(DeviceKeyStore.pendingKeyFor('u2'));
       expect(bPendingBefore, isNotNull);
 
       await c.read(authProvider.notifier).reconcilePendingDeletion();
-      // u1 is wiped; u2 is completely untouched!
+      // u1 is wiped (including its pending keys and passkey handle); u2 is completely untouched!
       expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
       expect(await kv.read('db.key.u1'), isNull);
+      expect(await AuthStore(kv).loadDevice('u1'), isNull);
+      expect(await u1Keys.active(), isNull);
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('u1')), isNull);
+      expect(await AuthStore(kv).findUserIdByPasskeyHandle('dTEtaGFuZGxl'),
+          isNull);
       expect(await AuthStore(kv).loadPendingDeletion(), isNull);
       expect(c.read(authProvider).stage, AuthStage.ready);
       expect(c.read(authProvider).userId, 'u2');
       expect(shutdownCalls, 0);
       expect(push.clearedNotifications, 0);
-      expect(await kv.read('e2ee.keys.pending'), bPendingBefore);
+      expect(await kv.read(DeviceKeyStore.pendingKeyFor('u2')), bPendingBefore);
+      expect(await AuthStore(kv).loadDevice('u2'), isNotNull);
+      expect(await DeviceKeyStore(kv, 'u2').active(), isNotNull);
       expect((await AuthStore(kv).loadSession())?.userId, 'u2');
 
       // Also verify onSessionLost for u2 with confirmed leftover marker for u1:

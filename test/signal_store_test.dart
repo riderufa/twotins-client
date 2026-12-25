@@ -46,7 +46,7 @@ void main() {
     expect(await count(bob, 'prekeys', 'id = ?', [bob.keys.prekeys.first.id]), 0);
     expect(await count(bob, 'kyber_prekeys', 'id = ?', [bob.keys.kyberPrekeys.first.id]), 0);
     expect(await count(bob, 'kyber_prekeys', 'is_last_resort = 1'), 1);
-    final active = (await DeviceKeyStore(bob.kv).active())!;
+    final active = (await DeviceKeyStore(bob.kv, bob.userId).active())!;
     expect(active.prekeys, isEmpty);
     expect(active.kyberPrekeys, isEmpty);
 
@@ -303,10 +303,11 @@ void main() {
 
   test('device keys of an older build are discarded instead of crashing', () async {
     final kv = bob.kv;
-    await kv.write('e2ee.keys.active',
+    final key = DeviceKeyStore.activeKeyFor(bob.userId);
+    await kv.write(key,
         jsonEncode({'registration_id': 1, 'identity': 'AAAA', 'prekeys': []}));
-    expect(await DeviceKeyStore(kv).active(), isNull);
-    expect(await kv.read('e2ee.keys.active'), isNull);
+    expect(await DeviceKeyStore(kv, bob.userId).active(), isNull);
+    expect(await kv.read(key), isNull);
   });
 
   test('invite codes', () {

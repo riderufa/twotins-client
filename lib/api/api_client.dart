@@ -180,6 +180,7 @@ class ApiClient {
     this.timeout = const Duration(seconds: 20),
     this.clientVersion = appVersion,
     this.onUpdateRequired,
+    this.onSessionLost,
   })  : _http = httpClient ?? http.Client(),
         _now = clock ?? DateTime.now;
 
@@ -187,6 +188,12 @@ class ApiClient {
   final Duration timeout;
   final String clientVersion;
   final void Function()? onUpdateRequired;
+
+  /// Called when the server definitively rejects the active session
+  /// (`session_revoked`, `refresh_reused`, `refresh_invalid`, …) while
+  /// [preserveSessionOn401] is `false`. Not called on explicit sign-out,
+  /// account switch, or stale requests from a previous session.
+  final void Function(String userId, String sessionId)? onSessionLost;
   final TokenSink _onTokens;
   final http.Client _http;
   final DateTime Function() _now;
@@ -234,6 +241,18 @@ class ApiClient {
     }
   }
 
+  /// Returns an [ApiClient] view whose authenticated requests and token
+  /// lookups are bound to [userId]. When the active session belongs to another
+  /// account (or is signed out), calls fail locally with
+  /// [SessionReplacedException(hasSession: false)] without touching the network
+  /// or mutating the other account's session.
+  ApiClient forAccount(String userId) {
+    if (userId.isEmpty) {
+      throw ArgumentError.value(userId, 'userId', 'must not be empty');
+    }
+    return _ScopedApiClient(this, userId);
+  }
+
   // ---- Unauthenticated ----
 
   Future<Map<String, dynamic>> post(String path, [Object? body]) =>
@@ -275,35 +294,64 @@ class ApiClient {
   }
 
   /// An access token valid for at least 30 more seconds (for the WebSocket).
-  Future<String> freshAccessToken() async => (await _fresh()).accessToken;
+  Future<String> freshAccessToken() => _freshAccessToken();
 
-  Future<SessionTokens> _fresh() async {
+  Future<String> _freshAccessToken({String? expectedUserId}) async {
+    final t = await _fresh(expectedUserId: expectedUserId);
+    if (expectedUserId != null && _tokens?.userId != expectedUserId) {
+      throw SessionReplacedException(hasSession: false);
+    }
+    return t.accessToken;
+  }
+
+  bool _hasSessionFor(String? expectedUserId) => expectedUserId == null
+      ? _tokens != null
+      : _tokens?.userId == expectedUserId;
+
+  Future<SessionTokens> _fresh({String? expectedUserId}) async {
     final t = _tokens;
     if (t == null) {
+      if (expectedUserId != null) {
+        throw SessionReplacedException(hasSession: false);
+      }
       throw ApiException(401, 'unauthorized', fromServer: false);
     }
+    if (expectedUserId != null && t.userId != expectedUserId) {
+      throw SessionReplacedException(hasSession: false);
+    }
     if (t.accessExpiresAt.isBefore(_now().add(const Duration(seconds: 30)))) {
-      return refresh();
+      return _refresh(expectedUserId: expectedUserId);
     }
     return t;
   }
 
   Future<Map<String, dynamic>> _authed(String method, String path,
-      {Object? body}) async {
-    var t = await _fresh();
+      {Object? body, String? expectedUserId}) async {
+    var t = await _fresh(expectedUserId: expectedUserId);
     final epoch = _sessionEpoch;
     try {
-      return await _send(method, path, body: body, auth: t.accessToken);
+      final res = await _send(method, path, body: body, auth: t.accessToken);
+      if (expectedUserId != null && _tokens?.userId != expectedUserId) {
+        throw SessionReplacedException(hasSession: false);
+      }
+      return res;
     } on ApiException catch (e) {
       final cur = _tokens;
+      if (expectedUserId != null && cur?.userId != expectedUserId) {
+        throw SessionReplacedException(hasSession: false);
+      }
       if (e.code == 'session_expired') {
         if (cur == null || _sessionEpoch != epoch) {
-          throw SessionReplacedException(hasSession: _tokens != null);
+          throw SessionReplacedException(
+              hasSession: _hasSessionFor(expectedUserId));
         }
         // Another request already rotated this session while our request was
         // in flight: retry once with the current token without refreshing again.
-        final next = identical(cur, t) ? await refresh() : cur;
-        return _sendRetry(method, path, body, next.accessToken, epoch);
+        final next = identical(cur, t)
+            ? await _refresh(expectedUserId: expectedUserId)
+            : cur;
+        return _sendRetry(method, path, body, next.accessToken, epoch,
+            expectedUserId: expectedUserId);
       }
       if (e.status == 401 && e.fromServer && e.code == 'unauthorized') {
         // If this same session rotated (or is mid-rotation) while our request
@@ -311,17 +359,27 @@ class ApiClient {
         // `unauthorized`: wait for the rotation if in flight and retry once.
         if (cur != null && _sessionEpoch == epoch) {
           if (!identical(cur, t)) {
-            return _sendRetry(method, path, body, cur.accessToken, epoch);
+            return _sendRetry(method, path, body, cur.accessToken, epoch,
+                expectedUserId: expectedUserId);
           }
           final inFlight = _refreshing;
           if (inFlight != null && identical(_refreshingFor, t)) {
-            final next = await inFlight;
-            return _sendRetry(method, path, body, next.accessToken, epoch);
+            final next = await _joinRefresh(inFlight, expectedUserId);
+            return _sendRetry(method, path, body, next.accessToken, epoch,
+                expectedUserId: expectedUserId);
           }
         }
       }
       if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
-        throw SessionReplacedException(hasSession: _tokens != null);
+        throw SessionReplacedException(
+            hasSession: _hasSessionFor(expectedUserId));
+      }
+      if (e.fromServer &&
+          e.isSessionTerminal &&
+          !preserveSessionOn401 &&
+          cur != null &&
+          _sessionEpoch == epoch) {
+        onSessionLost?.call(cur.userId, cur.sessionId);
       }
       rethrow;
     }
@@ -332,13 +390,33 @@ class ApiClient {
     String path,
     Object? body,
     String accessToken,
-    int epoch,
-  ) async {
+    int epoch, {
+    String? expectedUserId,
+  }) async {
+    if (expectedUserId != null && _tokens?.userId != expectedUserId) {
+      throw SessionReplacedException(hasSession: false);
+    }
     try {
-      return await _send(method, path, body: body, auth: accessToken);
+      final res = await _send(method, path, body: body, auth: accessToken);
+      if (expectedUserId != null && _tokens?.userId != expectedUserId) {
+        throw SessionReplacedException(hasSession: false);
+      }
+      return res;
     } on ApiException catch (e) {
-      if (e.status == 401 && (_tokens == null || _sessionEpoch != epoch)) {
-        throw SessionReplacedException(hasSession: _tokens != null);
+      if (expectedUserId != null && _tokens?.userId != expectedUserId) {
+        throw SessionReplacedException(hasSession: false);
+      }
+      final cur = _tokens;
+      if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
+        throw SessionReplacedException(
+            hasSession: _hasSessionFor(expectedUserId));
+      }
+      if (e.fromServer &&
+          e.isSessionTerminal &&
+          !preserveSessionOn401 &&
+          cur != null &&
+          _sessionEpoch == epoch) {
+        onSessionLost?.call(cur.userId, cur.sessionId);
       }
       rethrow;
     }
@@ -353,17 +431,26 @@ class ApiClient {
   /// refresh with the already-rotated token (`refresh_reused`). A new session
   /// installed via [setSession] or [restore] never joins a refresh of the
   /// previous session.
-  Future<SessionTokens> refresh() {
+  Future<SessionTokens> refresh() => _refresh();
+
+  Future<SessionTokens> _refresh({String? expectedUserId}) {
     final current = _tokens;
     if (current == null) {
+      if (expectedUserId != null) {
+        return Future.error(SessionReplacedException(hasSession: false));
+      }
       return Future.error(ApiException(401, 'unauthorized', fromServer: false));
     }
+    if (expectedUserId != null && current.userId != expectedUserId) {
+      return Future.error(SessionReplacedException(hasSession: false));
+    }
     if (_refreshing != null && identical(_refreshingFor, current)) {
-      return _refreshing!;
+      return _joinRefresh(_refreshing!, expectedUserId);
     }
     final epoch = _sessionEpoch;
     late final Future<SessionTokens> run;
-    run = _doRefresh(current, epoch).whenComplete(() {
+    run = _doRefresh(current, epoch, expectedUserId: expectedUserId)
+        .whenComplete(() {
       if (identical(_refreshing, run)) {
         _refreshing = null;
         _refreshingFor = null;
@@ -374,12 +461,33 @@ class ApiClient {
     return run;
   }
 
-  Future<SessionTokens> _doRefresh(SessionTokens current, int epoch) async {
+  /// Joins an in-flight refresh [inFlight] and normalizes [SessionReplacedException]
+  /// (or a post-completion account switch) against [expectedUserId] so a scoped
+  /// caller never receives `hasSession: true` after switching to another account.
+  Future<SessionTokens> _joinRefresh(
+    Future<SessionTokens> inFlight,
+    String? expectedUserId,
+  ) async {
+    if (expectedUserId == null) return inFlight;
+    try {
+      final next = await inFlight;
+      if (_tokens?.userId != expectedUserId) {
+        throw SessionReplacedException(hasSession: false);
+      }
+      return next;
+    } on SessionReplacedException {
+      throw SessionReplacedException(hasSession: _hasSessionFor(expectedUserId));
+    }
+  }
+
+  Future<SessionTokens> _doRefresh(SessionTokens current, int epoch,
+      {String? expectedUserId}) async {
     try {
       final j = await _send('POST', '/v1/session/refresh',
           body: {'refresh_token': current.refreshToken}, auth: null);
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw SessionReplacedException(hasSession: _tokens != null);
+        throw SessionReplacedException(
+            hasSession: _hasSessionFor(expectedUserId));
       }
       final next = SessionTokens.fromJson(j, sessionId: current.sessionId);
       // Persist rotated tokens BEFORE first use while keeping `_refreshing`
@@ -387,16 +495,29 @@ class ApiClient {
       // refresh with `current.refreshToken`.
       await _onTokens(next);
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw SessionReplacedException(hasSession: _tokens != null);
+        throw SessionReplacedException(
+            hasSession: _hasSessionFor(expectedUserId));
       }
       _tokens = next;
       return next;
     } on ApiException catch (e) {
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw SessionReplacedException(hasSession: _tokens != null);
+        throw SessionReplacedException(
+            hasSession: _hasSessionFor(expectedUserId));
       }
       if (e.status == 401 && !preserveSessionOn401) {
-        await setSession(null);
+        try {
+          await setSession(null);
+        } on Object {
+          // Storage write failed; still clear in-memory tokens if no newer
+          // session took over so onSessionLost can transition out of chats.
+          if (identical(_tokens, current)) {
+            restore(null);
+          }
+        }
+        if (_tokens == null) {
+          onSessionLost?.call(current.userId, current.sessionId);
+        }
       }
       rethrow;
     }
@@ -448,4 +569,172 @@ class ApiClient {
     throw ApiException(res.statusCode, 'internal',
         message: 'HTTP ${res.statusCode}');
   }
+}
+
+/// Account-bound view over an [ApiClient]. Every authenticated request,
+/// token refresh, and access-token lookup verifies that the active session
+/// belongs to [_userId] both before sending and when the response arrives.
+class _ScopedApiClient implements ApiClient {
+  _ScopedApiClient(this._parent, this._userId);
+
+  final ApiClient _parent;
+  final String _userId;
+
+  @override
+  String get baseUrl => _parent.baseUrl;
+
+  @override
+  Duration get timeout => _parent.timeout;
+
+  @override
+  String get clientVersion => _parent.clientVersion;
+
+  @override
+  void Function()? get onUpdateRequired => _parent.onUpdateRequired;
+
+  @override
+  void Function(String userId, String sessionId)? get onSessionLost =>
+      _parent.onSessionLost;
+
+  @override
+  http.Client get httpClient => _parent.httpClient;
+
+  @override
+  bool get preserveSessionOn401 => _parent.preserveSessionOn401;
+
+  @override
+  set preserveSessionOn401(bool value) => _parent.preserveSessionOn401 = value;
+
+  @override
+  SessionTokens? get tokens {
+    final t = _parent.tokens;
+    return t != null && t.userId == _userId ? t : null;
+  }
+
+  @override
+  ApiClient forAccount(String userId) =>
+      userId == _userId ? this : _parent.forAccount(userId);
+
+  @override
+  void restore(SessionTokens? tokens) => _parent.restore(tokens);
+
+  @override
+  Future<void> setSession(SessionTokens? tokens) => _parent.setSession(tokens);
+
+  @override
+  Future<Map<String, dynamic>> post(String path, [Object? body]) =>
+      _parent.post(path, body);
+
+  @override
+  Future<Map<String, dynamic>> authGet(String path) =>
+      _parent._authed('GET', path, expectedUserId: _userId);
+
+  @override
+  Future<Map<String, dynamic>> authPost(String path, [Object? body]) =>
+      _parent._authed('POST', path,
+          body: body ?? const {}, expectedUserId: _userId);
+
+  @override
+  Future<Map<String, dynamic>> authPut(String path, Object body) =>
+      _parent._authed('PUT', path, body: body, expectedUserId: _userId);
+
+  @override
+  Future<Map<String, dynamic>> authDelete(String path) =>
+      _parent._authed('DELETE', path, expectedUserId: _userId);
+
+  @override
+  Future<Map<String, dynamic>> authPatch(String path, Object body) =>
+      _parent._authed('PATCH', path, body: body, expectedUserId: _userId);
+
+  @override
+  Future<void> logout() => _parent.logout();
+
+  @override
+  Future<void> logoutToken(String accessToken) =>
+      _parent.logoutToken(accessToken);
+
+  @override
+  Future<String> freshAccessToken() =>
+      _parent._freshAccessToken(expectedUserId: _userId);
+
+  @override
+  Future<SessionTokens> refresh() => _parent._refresh(expectedUserId: _userId);
+
+  @override
+  TokenSink get _onTokens => _parent._onTokens;
+
+  @override
+  http.Client get _http => _parent._http;
+
+  @override
+  DateTime Function() get _now => _parent._now;
+
+  @override
+  SessionTokens? get _tokens => _parent._tokens;
+
+  @override
+  set _tokens(SessionTokens? value) => _parent._tokens = value;
+
+  @override
+  Future<SessionTokens>? get _refreshing => _parent._refreshing;
+
+  @override
+  set _refreshing(Future<SessionTokens>? value) => _parent._refreshing = value;
+
+  @override
+  SessionTokens? get _refreshingFor => _parent._refreshingFor;
+
+  @override
+  set _refreshingFor(SessionTokens? value) => _parent._refreshingFor = value;
+
+  @override
+  int get _sessionEpoch => _parent._sessionEpoch;
+
+  @override
+  set _sessionEpoch(int value) => _parent._sessionEpoch = value;
+
+  @override
+  bool _hasSessionFor(String? expectedUserId) =>
+      _parent._hasSessionFor(expectedUserId);
+
+  @override
+  Future<String> _freshAccessToken({String? expectedUserId}) =>
+      _parent._freshAccessToken(expectedUserId: expectedUserId ?? _userId);
+
+  @override
+  Future<SessionTokens> _fresh({String? expectedUserId}) =>
+      _parent._fresh(expectedUserId: expectedUserId ?? _userId);
+
+  @override
+  Future<Map<String, dynamic>> _authed(String method, String path,
+          {Object? body, String? expectedUserId}) =>
+      _parent._authed(method, path,
+          body: body, expectedUserId: expectedUserId ?? _userId);
+
+  @override
+  Future<Map<String, dynamic>> _sendRetry(
+          String method, String path, Object? body, String accessToken, int epoch,
+          {String? expectedUserId}) =>
+      _parent._sendRetry(method, path, body, accessToken, epoch,
+          expectedUserId: expectedUserId ?? _userId);
+
+  @override
+  Future<SessionTokens> _refresh({String? expectedUserId}) =>
+      _parent._refresh(expectedUserId: expectedUserId ?? _userId);
+
+  @override
+  Future<SessionTokens> _joinRefresh(
+          Future<SessionTokens> inFlight, String? expectedUserId) =>
+      _parent._joinRefresh(inFlight, expectedUserId ?? _userId);
+
+  @override
+  Future<SessionTokens> _doRefresh(SessionTokens current, int epoch,
+          {String? expectedUserId}) =>
+      _parent._doRefresh(current, epoch,
+          expectedUserId: expectedUserId ?? _userId);
+
+  @override
+  Future<Map<String, dynamic>> _send(String method, String path,
+          {Object? body, String? auth}) =>
+      _parent._send(method, path, body: body, auth: auth);
 }

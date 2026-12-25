@@ -61,6 +61,17 @@ class Phone {
             baseUrl: e2eBase!,
             httpClient: ref.watch(httpClientProvider),
             onTokens: ref.watch(authStoreProvider).saveSession,
+            onSessionLost: (userId, sessionId) {
+              unawaited(
+                ref
+                    .read(authProvider.notifier)
+                    .onSessionLost(
+                      expectedUserId: userId,
+                      expectedSessionId: sessionId,
+                    )
+                    .catchError((Object _) {}),
+              );
+            },
           )),
       dbOpenerProvider.overrideWithValue(ffiOpener),
       dbDirectoryProvider.overrideWithValue(dir.path),

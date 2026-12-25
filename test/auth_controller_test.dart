@@ -15,6 +15,7 @@ import 'package:messenger/storage/secure_store.dart';
 class FakePasskeys implements PasskeyGateway {
   int creates = 0, gets = 0;
   PasskeyFailure? failNext;
+  String? nextUserHandle = 'dTEtaGFuZGxl'; // base64url("u1-handle")
 
   @override
   Future<Map<String, dynamic>> create(Map<String, dynamic> options) async {
@@ -27,7 +28,13 @@ class FakePasskeys implements PasskeyGateway {
   Future<Map<String, dynamic>> get(Map<String, dynamic> options) async {
     _maybeFail();
     gets++;
-    return {'id': 'cred', 'type': 'public-key', 'response': {}};
+    return {
+      'id': 'cred',
+      'type': 'public-key',
+      'response': {
+        if (nextUserHandle != null) 'userHandle': nextUserHandle,
+      },
+    };
   }
 
   void _maybeFail() {
@@ -79,7 +86,16 @@ class FakeServer {
           'expires_at': '2030-01-01T00:00:00Z',
           'email_in_use': emailInUse,
         });
-      case '/v1/passkeys/register/options' || '/v1/passkeys/login/options':
+      case '/v1/passkeys/register/options':
+        return _json(200, {
+          'ceremony_id': 'c1',
+          'options': {
+            'challenge': 'Y2hhbGxlbmdl',
+            'rpId': 'messenger.test',
+            'user': {'id': 'dTEtaGFuZGxl'},
+          },
+        });
+      case '/v1/passkeys/login/options':
         return _json(200, {
           'ceremony_id': 'c1',
           'options': {'challenge': 'Y2hhbGxlbmdl', 'rpId': 'messenger.test'},
@@ -192,11 +208,13 @@ void main() {
     final spk = keys['signed_prekey'] as Map<String, dynamic>;
     expect(spk.keys, containsAll(['key_id', 'public_key', 'signature']));
 
-    final device = await AuthStore(kv).loadDevice();
+    final device = await AuthStore(kv).loadDevice('u1');
     expect(device?.deviceId, 'd-new');
     expect(device?.deviceSecret, 'secret');
     expect((await AuthStore(kv).loadSession())?.deviceId, 'd-new');
-    expect(await DeviceKeyStore(kv).active(), isNotNull);
+    expect(await DeviceKeyStore(kv, 'u1').active(), isNotNull);
+    expect(
+        await AuthStore(kv).findUserIdByPasskeyHandle('dTEtaGFuZGxl'), 'u1');
   });
 
   test('a used email gives a token for a new account and says so', () async {
@@ -267,9 +285,11 @@ void main() {
 
   test('same phone: sign-in sends device credentials and binds at once',
       () async {
-    await AuthStore(kv)
+    final store = AuthStore(kv);
+    await store
         .saveDevice(const DeviceCredentials('u1', 'd-same', 'secret-same'));
-    final keys = DeviceKeyStore(kv);
+    await store.savePasskeyHandle('dTEtaGFuZGxl', 'u1');
+    final keys = DeviceKeyStore(kv, 'u1');
     await keys.activate(await keys.pendingOrGenerate());
 
     final c = makeContainer();
@@ -296,7 +316,7 @@ void main() {
       userId: 'u1',
       deviceId: 'd1',
     ));
-    final keys = DeviceKeyStore(kv);
+    final keys = DeviceKeyStore(kv, 'u1');
     await keys.activate(await keys.pendingOrGenerate());
 
     final c = makeContainer();

@@ -132,12 +132,26 @@ lib/
 
 ## Auth flow
 1. **Sign-up:** email → 6-digit code → display name → the system creates a passkey → session without a device.
-2. **Device:** keys are generated once and kept as *pending* until `POST /v1/devices` succeeds.
-   A retry with the same keys is safe on the server. `device_secret` is stored before anything else.
-3. **Sign-in on the same phone:** `device_id` and `device_secret` are sent with the passkey, so the session is bound right away.
+   The phone remembers the mapping from the passkey's `userHandle` (`options.user.id`) to `user_id` so future
+   sign-ins can pick the right per-account device binding.
+2. **Device:** keys are generated once per account (`e2ee.keys.pending.<user_id>`) and kept as *pending* until
+   `POST /v1/devices` succeeds, then activated as `e2ee.keys.active.<user_id>`. A retry with the same keys is
+   safe on the server. `device_secret` is stored per account (`auth.device.<user_id>`) before anything else.
+3. **Sign-in on the same phone:** after the passkey ceremony returns `response.userHandle`, the phone looks up
+   its `user_id` (comparing decoded handle bytes) and sends that account's `device_id` and `device_secret` with
+   `login/finish`, binding the session right away. An unknown handle sends no device credentials; another
+   account's credentials are never sent.
 4. **New phone:** `device_exists` shows a screen that explains the consequences. The user must confirm explicitly.
-   Then `POST /v1/devices/replace` is called. If the server answers `fresh_auth_required`, the passkey is asked for again and the call is retried.
-5. **Sign-out:** the device credentials and keys stay on the phone.
+   Then `POST /v1/devices/replace` is called. If the server answers `fresh_auth_required`, the passkey is asked for
+   again (without attaching any device credentials) and `user_id` is verified before installing the new session;
+   picking a different account's passkey logs out the accidental session and shows `WrongAccountPasskeyException`.
+5. **Sign-out and switching accounts:** only one account is open at a time, with no in-app switcher. Signing out
+   leaves the account's device credentials, E2EE keys, encrypted database and attachments on the phone under its
+   own `user_id`, so signing into another account and later back into the first opens immediately on the same
+   device with the same keys and history. Authenticated requests of `Messenger`, `PrekeyMaintainer`, `PushManager`,
+   `EventChannel` and `AttachmentService` are bound to their account so late background work from a previous
+   account never uses another account's session or signs it out. Only account deletion (`AccountWiper`) or a full
+   install reset (`reconcileInstall` / `resetInstall`) erases an account's local data.
    `refresh_reused`, `session_revoked` and the like send the user back to the welcome screen.
 6. **Lost passkey (Б-32, Ф-37).** Sign-in is passkey-only and there is no account recovery. When sign-in finds
    no passkey, is cancelled or fails (`PasskeyFailure` other than an unsupported device or an unassociated domain,
@@ -439,7 +453,17 @@ storage    ChatRepository (+ ChatWriter for writes inside a unit), AppDb
   counts as not on top). The rule is `shouldMarkRead` in `chat/lifecycle.dart`; the chat screen checks it on every
   build, and it rebuilds on new messages, on lifecycle changes and when a route above it closes, so messages that
   arrived while the app was in the background are marked when it comes back with the chat open.
-- **Storage:** SQLCipher, key in secure storage. Chat history stays on the phone; a new phone starts empty. A paired random `install_id` in secure storage and `Application Support` resets both on reinstall or backup restore (updating from an earlier pre-release build without the marker wipes local state once; no migration before the first release). If startup reconciliation throws (e.g. locked Keychain or broken Android Keystore), nothing is erased automatically: `StartupErrorApp` shows a recovery screen that auto-retries on `AppLifecycleState.resumed`, and on Android offers a user-confirmed local data reset (`resetInstall`) after 3 failed retries.
+- **Storage:** SQLCipher database (`messenger_<user_id>.db`), attachments and secure-storage entries are kept
+  separately per `user_id` (`db.key.<user_id>`, `auth.device.<user_id>`, `e2ee.keys.active.<user_id>`,
+  `e2ee.keys.pending.<user_id>`, `pref.read_receipts.<user_id>`), plus a shared passkey handle index
+  (`auth.passkey_handles`) and active-session state (`auth.session`, `auth.pending_deletion`, `install.id`).
+  Legacy shared keys (`auth.device`, `e2ee.keys.active`, `e2ee.keys.pending`) from earlier pre-release builds are
+  removed best-effort on launch. Chat history stays on the phone; a new phone starts empty. A paired random
+  `install_id` in secure storage and `Application Support` resets both on reinstall or backup restore (updating
+  from an earlier pre-release build without the marker wipes local state once; no migration before the first
+  release). If startup reconciliation throws (e.g. locked Keychain or broken Android Keystore), nothing is erased
+  automatically: `StartupErrorApp` shows a recovery screen that auto-retries on `AppLifecycleState.resumed`, and
+  on Android offers a user-confirmed local data reset (`resetInstall`) after 3 failed retries.
 - **Push notifications:** Content-free "New message" notifications (FCM on Android, APNs on iOS) are sent for
   non-silent direct messages, group messages, group invites, and a new member's other devices when they join. Silent envelopes
   (such as read receipts) and group membership events (`group_event`) do not trigger push notifications.

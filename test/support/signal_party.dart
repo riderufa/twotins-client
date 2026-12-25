@@ -28,7 +28,7 @@ class Party {
   int _kemClaimed = 0;
 
   Future<void> init() async {
-    final ks = DeviceKeyStore(kv);
+    final ks = DeviceKeyStore(kv, userId);
     keys = await ks.pendingOrGenerate();
     await ks.activate(keys);
     await open();
@@ -37,7 +37,7 @@ class Party {
   Future<void> open() async {
     db = await AppDb.open(
         userId: userId, secrets: kv, opener: ffiOpener, directory: dir);
-    store = await SignalStore.open(db.db, deviceId, DeviceKeyStore(kv));
+    store = await SignalStore.open(db.db, deviceId, DeviceKeyStore(kv, userId));
     repo = ChatRepository(db.db);
   }
 

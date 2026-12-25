@@ -36,9 +36,9 @@ void main() {
     server = FakeKeyServer(bob.keys);
     start = now = DateTime.now();
     bobKeys = PrekeyMaintainer(
-      api: server.api(),
+      api: server.api(userId: bob.userId, deviceId: bob.deviceId),
       store: bob.store,
-      keys: DeviceKeyStore(bob.kv),
+      keys: DeviceKeyStore(bob.kv, bob.userId),
       clock: () => now,
     );
   });

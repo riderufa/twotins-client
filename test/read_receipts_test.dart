@@ -111,7 +111,7 @@ void main() {
 
   test('markRead marks messages read locally when /v1/keys/claim fails offline',
       () async {
-    final keys = DeviceKeyStore(kv);
+    final keys = DeviceKeyStore(kv, 'u1');
     final mat = await keys.pendingOrGenerate();
     await keys.activate(mat);
     final store = await SignalStore.open(db.db, 'dev-u1', keys);

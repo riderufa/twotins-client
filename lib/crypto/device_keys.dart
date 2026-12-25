@@ -24,11 +24,20 @@ import 'signal_errors.dart';
 /// and last-resort prekeys, so that a re-import never reuses a published id
 /// and still has the keys the server hands out.
 class DeviceKeyStore {
-  DeviceKeyStore(this._kv);
-  final KeyValueStore _kv;
+  DeviceKeyStore(this._kv, this.userId) {
+    if (userId.isEmpty) {
+      throw ArgumentError.value(userId, 'userId', 'must not be empty');
+    }
+  }
 
-  static const _pendingKey = 'e2ee.keys.pending';
-  static const _activeKey = 'e2ee.keys.active';
+  final KeyValueStore _kv;
+  final String userId;
+
+  static String pendingKeyFor(String userId) => 'e2ee.keys.pending.$userId';
+  static String activeKeyFor(String userId) => 'e2ee.keys.active.$userId';
+
+  String get _pendingKey => pendingKeyFor(userId);
+  String get _activeKey => activeKeyFor(userId);
   static const oneTimePrekeyCount = 100;
   static const kyberPrekeyCount = 100;
 

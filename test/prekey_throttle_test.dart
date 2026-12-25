@@ -56,7 +56,10 @@ void main() {
         deviceId: bob.deviceId,
       ));
     prekeys = PrekeyMaintainer(
-        api: api, store: bob.store, keys: DeviceKeyStore(bob.kv), policy: policy);
+        api: api,
+        store: bob.store,
+        keys: DeviceKeyStore(bob.kv, bob.userId),
+        policy: policy);
     m = Messenger(
       api: api,
       repo: bob.repo,

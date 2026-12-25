@@ -54,7 +54,8 @@ class FakeKeyServer {
   Map<String, int> get counts =>
       {'one_time_prekeys': ec.length, 'pq_one_time_prekeys': kem.length};
 
-  ApiClient api() => ApiClient(
+  ApiClient api({String userId = 'user', String deviceId = 'device'}) =>
+      ApiClient(
         baseUrl: 'https://api.example.test',
         httpClient: MockClient(handle),
         onTokens: (_) async {},
@@ -63,8 +64,8 @@ class FakeKeyServer {
           accessExpiresAt: DateTime.now().add(const Duration(days: 365)),
           refreshToken: 'ref',
           refreshExpiresAt: DateTime.now().add(const Duration(days: 365)),
-          userId: 'user',
-          deviceId: 'device',
+          userId: userId,
+          deviceId: deviceId,
         ));
 
   /// Answers one request to the key endpoints (to combine with other fakes).
