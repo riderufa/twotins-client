@@ -708,4 +708,72 @@ void main() {
       expect(await DeviceKeyStore(kv).active(), isNull);
     });
   });
+
+  group('self-review edge cases', () {
+    test('runtime error in one wipe step does not cancel remaining steps and '
+        'keeps pending_deletion for retry', () async {
+      await seedReadyAccount('u1');
+      final store = AuthStore(kv);
+      await store.savePendingDeletion(
+          PendingDeletion('u1', now, confirmed: true));
+
+      final wiper = AccountWiper(
+        kv: kv,
+        authStore: store,
+        deviceKeys: DeviceKeyStore(kv),
+        settings: SettingsStore(kv),
+        shutdownMessenger: () async => throw StateError('shutdown boom'),
+        clearNotifications: () => push.clearNotifications(),
+        supportDirectory: () async => tmp,
+        cacheDirectory: () async => Directory('${tmp.path}/cache'),
+      );
+      expect(await wiper.wipe('u1'), isFalse);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+      expect(await kv.read('db.key.u1'), isNull);
+      expect(await store.loadSession(), isNull);
+      expect(await store.loadDevice(), isNull);
+      expect(push.clearedNotifications, 1);
+      expect(await store.loadPendingDeletion(), isNotNull);
+    });
+
+    test('refresh_reused and backward clock skew do NOT wipe local data',
+        () async {
+      await seedReadyAccount('u1', expiredAccess: true);
+      await AuthStore(kv).savePendingDeletion(
+          PendingDeletion('u1', now.subtract(const Duration(minutes: 5))));
+      server.onRefresh = (_) async => _DeleteServer._err(401, 'refresh_reused');
+
+      final c1 = makeContainer();
+      final st1 = await waitForStage(c1, AuthStage.signedOut);
+      expect(st1.signedOutReason, SignedOutReason.sessionEnded);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+
+      await seedReadyAccount('u1');
+      await AuthStore(kv).savePendingDeletion(
+          PendingDeletion('u1', now.add(const Duration(hours: 2))));
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+
+      final c2 = makeContainer();
+      final st2 = await waitForStage(c2, AuthStage.signedOut);
+      expect(st2.signedOutReason, SignedOutReason.sessionEnded);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+    });
+
+    test('confirmed pending_deletion for u1 on startup finishes wiping u1 '
+        'without signing out u2', () async {
+      await _seedAccountFiles(tmp, 'u1');
+      await kv.write('db.key.u1', 'k1');
+      await seedReadyAccount('u2', deviceId: 'd2', secret: 'sec2');
+      await AuthStore(kv).savePendingDeletion(
+          PendingDeletion('u1', now, confirmed: true));
+
+      final c = makeContainer();
+      final st = await waitForStage(c, AuthStage.ready);
+      expect(st.userId, 'u2');
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+      expect(await kv.read('db.key.u1'), isNull);
+      expect(await AuthStore(kv).loadPendingDeletion(), isNull);
+      expect(File(p.join(tmp.path, 'messenger_u2.db')).existsSync(), isTrue);
+    });
+  });
 }

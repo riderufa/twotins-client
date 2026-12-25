@@ -57,9 +57,15 @@ import UserNotifications
         }
       case "clearNotifications":
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-        DispatchQueue.main.async {
-          UIApplication.shared.applicationIconBadgeNumber = 0
-          result(nil)
+        if #available(iOS 16.0, *) {
+          UNUserNotificationCenter.current().setBadgeCount(0) { _ in
+            DispatchQueue.main.async { result(nil) }
+          }
+        } else {
+          DispatchQueue.main.async {
+            UIApplication.shared.applicationIconBadgeNumber = 0
+            result(nil)
+          }
         }
       default: result(FlutterMethodNotImplemented)
       }

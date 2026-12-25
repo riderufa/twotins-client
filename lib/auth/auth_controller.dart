@@ -111,10 +111,16 @@ class AuthController extends Notifier<AuthState> {
 
     if (pending != null) {
       if (pending.confirmed) {
-        await _wipeAndFinish(pending.userId);
-        return;
-      }
-      if (tokens == null || tokens.userId != pending.userId) {
+        await ref.read(accountWiperProvider).wipe(pending.userId);
+        if (tokens == null || tokens.userId == pending.userId) {
+          _api.preserveSessionOn401 = false;
+          state = const AuthState(
+            AuthStage.signedOut,
+            signedOutReason: SignedOutReason.accountDeleted,
+          );
+          return;
+        }
+      } else if (tokens == null || tokens.userId != pending.userId) {
         // Cannot verify with the server: outcome is unproven, never wipe.
         await _store.savePendingDeletion(null);
       } else {
@@ -209,6 +215,13 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _onSession(SessionTokens tokens) async {
+    _api.preserveSessionOn401 = false;
+    final pending = await _store.loadPendingDeletion();
+    if (pending != null && !pending.confirmed) {
+      // A fresh passkey login/signup proves the account is alive (or belongs
+      // to a different account whose old unconfirmed marker cannot be verified).
+      await _store.savePendingDeletion(null);
+    }
     await _api.setSession(tokens);
     if (await _isBoundHere(tokens)) {
       state = AuthState(AuthStage.ready,
@@ -293,7 +306,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> _fail(AuthStage stage, Object e) async {
     if (e is ApiException && e.isSessionTerminal) {
-      await _endSession(SignedOutReason.sessionEnded);
+      await onSessionLost();
       return;
     }
     if (e is ApiException && e.code == 'device_already_bound') {
@@ -454,10 +467,12 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  static const _maxClockSkew = Duration(minutes: 5);
+
   Future<_ReconcileOutcome> _handleProbeAuthError(
       PendingDeletion pending, ApiException e) async {
-    final withinWindow =
-        _now().difference(pending.requestedAt) < pendingDeletionWindow;
+    final age = _now().difference(pending.requestedAt);
+    final withinWindow = age >= -_maxClockSkew && age < pendingDeletionWindow;
     final provesDeletion =
         (e.code == 'unauthorized' || e.code == 'refresh_invalid') &&
             withinWindow;
@@ -518,6 +533,7 @@ class AuthController extends Notifier<AuthState> {
       _signingOut ??= _doSignOut().whenComplete(() => _signingOut = null);
 
   Future<void> _doSignOut() async {
+    _api.preserveSessionOn401 = false;
     await ref.read(signOutHookProvider).run();
     await _api.logout();
     state = const AuthState(AuthStage.signedOut);
