@@ -12,6 +12,7 @@ import 'package:messenger/api/api_client.dart';
 import 'package:messenger/auth/auth_controller.dart';
 import 'package:messenger/auth/dev_passkey.dart';
 import 'package:messenger/chat/chat_repository.dart';
+import 'package:messenger/chat/messenger.dart';
 import 'package:messenger/chat/push.dart';
 import 'package:messenger/crypto/prekey_maintainer.dart';
 import 'package:messenger/crypto/native/api/signal.dart' show hasSpqrRatchet;
@@ -478,6 +479,33 @@ void main() {
     final bobOffPlain = await mB2.decryptAttachmentToPreview(offAttId);
     expect(await bobOffPlain.readAsBytes(), docBytes);
     await mB2.deletePreviewFile(bobOffPlain.path);
+
+    // ---- account deletion: Alice deletes her account, Bob receives
+    // account_deleted, keeps history, and sending to Alice is closed.
+    final aliceId = alice.userId;
+    expect(await alice.auth.deleteAccount(), isTrue);
+    expect(alice.state.stage, AuthStage.signedOut);
+    expect(alice.state.signedOutReason, SignedOutReason.accountDeleted);
+    expect(
+      File('${alice.dir.path}/messenger_$aliceId.db').existsSync(),
+      isFalse,
+    );
+    expect(await alice.kv.read('db.key.$aliceId'), isNull);
+    expect(await alice.kv.read('auth.pending_deletion'), isNull);
+
+    await mB2.fetchInbox();
+    final deletedAlice = (await mB2.repo.contact(aliceId))!;
+    expect(deletedAlice.isDeleted, isTrue);
+    expect(deletedAlice.needsConfirmation, isFalse);
+    // Existing history with Alice remains readable on Bob's phone.
+    expect((await mB2.repo.message(offTextId))!.body,
+        'текст после офлайн-файла');
+    // Sending to Alice is now blocked locally.
+    await expectLater(
+      mB2.sendText(aliceId, 'после удаления'),
+      throwsA(isA<SendBlocked>()
+          .having((e) => e.reason, 'reason', 'account_deleted')),
+    );
   }, skip: skip, timeout: const Timeout(Duration(minutes: 3)));
 }
 

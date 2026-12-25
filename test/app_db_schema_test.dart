@@ -93,6 +93,7 @@ const Map<String, Map<String, _Col>> _v10Tables = {
     'rejected_key': (type: 'BLOB', notnull: 0, dfltValue: null, pk: 0),
     'rejected_held': (type: 'INTEGER', notnull: 1, dfltValue: '0', pk: 0),
     'conflict_kind': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 0),
+    'deleted_at': (type: 'INTEGER', notnull: 0, dfltValue: null, pk: 0),
   },
   'conversations': {
     'id': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 1),

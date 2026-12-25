@@ -69,8 +69,9 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
     if (m == null || !mounted) return;
     final memberIds = {for (final x in members) x.userId};
     final all = await m.repo.contacts();
-    final candidates =
-        all.where((c) => !memberIds.contains(c.userId)).toList();
+    final candidates = all
+        .where((c) => !c.isDeleted && !memberIds.contains(c.userId))
+        .toList();
     if (!mounted) return;
     if (candidates.isEmpty) {
       ScaffoldMessenger.of(context)

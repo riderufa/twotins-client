@@ -223,6 +223,7 @@ class GroupService {
         var contact = await contacts.get(inviteeUserId);
         contact ??= await contacts.refresh(inviteeUserId);
         if (contact == null) throw const SendBlocked('not_a_contact');
+        if (contact.isDeleted) throw const SendBlocked('account_deleted');
         if (contact.needsConfirmation || contact.deviceId == null) {
           throw const SendBlocked('key_changed');
         }

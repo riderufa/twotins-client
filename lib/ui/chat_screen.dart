@@ -474,12 +474,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final hasUnread = (chat?.conversation.unreadCount ?? 0) > 0;
     _maybeMarkRead(hasUnread, ModalRoute.of(context));
 
+    final isPeerDeleted = !isGroup && (contact?.isDeleted ?? false);
     final title = (chat?.title.isNotEmpty ?? false)
         ? chat!.title
         : (isGroup ? s.groupNameDefault : '');
     final canSend = isGroup
         ? (group?.isActiveMember ?? false)
-        : _peer != null;
+        : (_peer != null && !isPeerDeleted);
 
     return Scaffold(
       appBar: AppBar(
@@ -559,6 +560,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       // "Send again" on a held message; one waiting for a
                       // confirmation the banner asks for has none.
                       final canResend = !isGroup &&
+                          !isPeerDeleted &&
                           m.outgoing &&
                           (m.status == MessageStatus.unreachable ||
                               m.status == MessageStatus.noPqKeys ||
@@ -582,7 +584,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         onCancelUpload: m.attachment == null
                             ? null
                             : () => _cancelAttachmentUpload(m.attachment!),
-                        onRetryUpload: m.attachment == null
+                        onRetryUpload: m.attachment == null || isPeerDeleted
                             ? null
                             : () => _retryAttachmentUpload(m.attachment!),
                         onDeleteMessage: () => _deleteMessage(m.id),
@@ -606,6 +608,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   (group?.closed ?? false)
                       ? s.groupClosedNotice
                       : s.groupNotMemberNotice,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else if (isPeerDeleted)
+            SafeArea(
+              top: false,
+              child: Container(
+                key: const ValueKey('account-deleted-notice'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: Text(
+                  s.accountDeletedLabel,
                   textAlign: TextAlign.center,
                 ),
               ),

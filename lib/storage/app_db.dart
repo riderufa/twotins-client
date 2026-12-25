@@ -160,7 +160,8 @@ class AppDb {
       rejected_device_id TEXT,
       rejected_key BLOB,
       rejected_held INTEGER NOT NULL DEFAULT 0,
-      conflict_kind TEXT
+      conflict_kind TEXT,
+      deleted_at INTEGER
     )''');
     b.execute('''CREATE TRIGGER contacts_verified_key_changed
       AFTER UPDATE OF verified_key ON contacts

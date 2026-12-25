@@ -55,6 +55,12 @@ import UserNotifications
           }
           DispatchQueue.main.async { result(enabled) }
         }
+      case "clearNotifications":
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        DispatchQueue.main.async {
+          UIApplication.shared.applicationIconBadgeNumber = 0
+          result(nil)
+        }
       default: result(FlutterMethodNotImplemented)
       }
     }

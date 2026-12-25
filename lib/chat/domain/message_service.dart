@@ -76,6 +76,7 @@ class MessageService {
   Future<String> sendText(String peer, String text) => _serial(() async {
         var contact = await repo.contact(peer);
         if (contact == null) throw const SendBlocked('not_a_contact');
+        if (contact.isDeleted) throw const SendBlocked('account_deleted');
         final id = _uuid.v7();
         final msg = ChatMessage(
           id: id,
@@ -172,7 +173,7 @@ class MessageService {
         return const _PrepareStep.retry();
       }
       var contact = await repo.contact(peer);
-      if (contact == null) {
+      if (contact == null || contact.isDeleted) {
         await _markUnencryptedPending(convId, MessageStatus.failed);
         _clearRateLimit(peer);
         return const _PrepareStep.done();
@@ -345,7 +346,7 @@ class MessageService {
   Future<void> retryUnreachable(String peer) async {
     final uploadId = await _serial<String?>(() async {
       final contact = await repo.contact(peer);
-      if (contact == null) return null;
+      if (contact == null || contact.isDeleted) return null;
       const allowed = {
         MessageStatus.unreachable,
         MessageStatus.pending,
@@ -371,7 +372,7 @@ class MessageService {
       // Read here, in turn: a warning that appeared meanwhile still holds
       // the blocked messages.
       final contact = await repo.contact(peer);
-      if (contact == null) return null;
+      if (contact == null || contact.isDeleted) return null;
       final allowed = {
         MessageStatus.uploading,
         MessageStatus.pending,
@@ -397,7 +398,7 @@ class MessageService {
   Future<void> resendBlocked(String peer) async {
     final uploadId = await _serial<String?>(() async {
       final contact = await repo.contact(peer);
-      if (contact == null) return null;
+      if (contact == null || contact.isDeleted) return null;
       final allowed = {
         ...ChatRepository.heldStatuses,
         MessageStatus.pending,
@@ -540,6 +541,7 @@ class MessageService {
     if (attSvc == null) throw StateError('attachments not configured');
     final contact = await repo.contact(peer);
     if (contact == null) throw const SendBlocked('not_a_contact');
+    if (contact.isDeleted) throw const SendBlocked('account_deleted');
 
     final msgId = await attSvc.prepareOutgoing(
       conversationId: Conversation.directId(peer),
@@ -615,7 +617,7 @@ class MessageService {
           return;
         }
         var contact = await repo.contact(peer);
-        if (contact == null) {
+        if (contact == null || contact.isDeleted) {
           await _markFailedIfNotCancelled(messageId);
           return;
         }

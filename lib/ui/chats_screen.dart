@@ -156,17 +156,25 @@ class _ChatTile extends StatelessWidget {
       ChatMessage(outgoing: true, :final body) => '${s.you}: $body',
       ChatMessage(:final body) => body,
     };
+    final isDeleted = c != null && c.isDeleted;
     final title = chat.title.isNotEmpty
         ? chat.title
         : (chat.isGroup ? s.groupNameDefault : '');
+    final subtitleText = isDeleted
+        ? (preview.isEmpty
+            ? s.accountDeletedLabel
+            : '${s.accountDeletedLabel} · $preview')
+        : preview;
     return ListTile(
       leading: CircleAvatar(
         child: chat.isGroup
             ? const Icon(Icons.group)
-            : Text(_initials(title)),
+            : isDeleted
+                ? const Icon(Icons.person_off_outlined)
+                : Text(_initials(title)),
       ),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitleText, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: c != null && c.needsConfirmation
           ? Tooltip(
               message: keyBannerText(s, c),

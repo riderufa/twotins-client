@@ -618,6 +618,51 @@ class StringsRu extends S {
   String get sendAnyway => 'Отправить';
 
   @override
+  String get deleteAccountTitle => 'Удалить аккаунт';
+  @override
+  String get deleteAccountAction => 'Удалить аккаунт';
+  @override
+  String get deleteAccountIntro => 'Если удалить аккаунт:';
+  @override
+  String get deleteAccountPermanent =>
+      'Аккаунт, контакты и переписка на этом телефоне удаляются навсегда, '
+      'восстановить их нельзя.';
+  @override
+  String get deleteAccountPeersKeepHistory =>
+      'У собеседников уже полученные сообщения останутся.';
+  @override
+  String get deleteAccountGroupsTransfer =>
+      'Группы перейдут другому участнику, а если его нет — закроются.';
+  @override
+  String get deleteAccountEmailFreed =>
+      'Почту можно будет использовать для нового аккаунта.';
+  @override
+  String get deleteAccountPasskeyManual =>
+      'Passkey останется в менеджере паролей — его можно удалить вручную.';
+  @override
+  String get deleteAccountConfirmTitle => 'Удалить аккаунт навсегда?';
+  @override
+  String get deleteAccountConfirmBody =>
+      'Это действие нельзя отменить. Потребуется подтверждение через passkey.';
+  @override
+  String get deleteAccountConfirmAction => 'Удалить';
+  @override
+  String get deleteAccountProgress => 'Удаляем аккаунт…';
+  @override
+  String get accountDeletedTitle => 'Аккаунт удалён';
+  @override
+  String get accountDeletedPasskeyHint =>
+      'Passkey остался в менеджере паролей — его можно удалить вручную.';
+  @override
+  String get accountDeletedLabel => 'Аккаунт удалён';
+  @override
+  String get errWrongAccountPasskey =>
+      'Выбран passkey от другого аккаунта. Ничего не удалено.';
+  @override
+  String get errFreshAuthRequired =>
+      'Подтверждение через passkey истекло. Попробуйте ещё раз.';
+
+  @override
   String get devPasskeyBanner => 'DEV passkey — не для реальных данных';
 }
 

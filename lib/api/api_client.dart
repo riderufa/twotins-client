@@ -147,6 +147,11 @@ class ApiClient {
   SessionTokens? _tokens;
   Future<SessionTokens>? _refreshing;
 
+  /// When true, a 401 response during [refresh] does not clear [_tokens] or
+  /// persist `null` to storage. Used while account deletion is in progress or
+  /// awaiting outcome verification after a lost response.
+  bool preserveSessionOn401 = false;
+
   SessionTokens? get tokens => _tokens;
 
   /// Underlying HTTP client (shared with presigned blob upload/download so
@@ -187,13 +192,19 @@ class ApiClient {
   Future<void> logout() async {
     final t = _tokens;
     if (t != null) {
-      try {
-        await _send('POST', '/v1/session/logout', auth: t.accessToken);
-      } on Exception {
-        // The local sign-out happens anyway.
-      }
+      await logoutToken(t.accessToken);
     }
     await setSession(null);
+  }
+
+  /// Revokes a specific access token on the server (best effort) without
+  /// modifying this client's current session.
+  Future<void> logoutToken(String accessToken) async {
+    try {
+      await _send('POST', '/v1/session/logout', auth: accessToken);
+    } on Exception {
+      // Best-effort cleanup.
+    }
   }
 
   /// An access token valid for at least 30 more seconds (for the WebSocket).
@@ -239,7 +250,7 @@ class ApiClient {
       await setSession(next); // persist before first use
       return next;
     } on ApiException catch (e) {
-      if (e.status == 401 && identical(_tokens, current)) {
+      if (e.status == 401 && identical(_tokens, current) && !preserveSessionOn401) {
         await setSession(null);
       }
       rethrow;

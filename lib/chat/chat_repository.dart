@@ -112,6 +112,9 @@ class ChatRepository {
         final oldRows =
             await t.query('contacts', where: 'user_id = ?', whereArgs: [userId]);
         final old = oldRows.isEmpty ? null : Contact.fromRow(oldRows.first);
+        // Once a contact deleted their account, stale syncContacts / key_change
+        // snapshots must never resurrect them.
+        if (old != null && old.isDeleted) return false;
 
         String? newDevice = old?.deviceId;
         Uint8List? newKey = old?.identityKey;
@@ -269,6 +272,91 @@ class ChatRepository {
     );
   }
 
+  /// Marks [userId] as permanently deleted in the same transaction as failing
+  /// all unsent direct outgoing messages/attachments to them, removing their
+  /// queued direct outbox entries, and retiring any deferred envelopes.
+  ///
+  /// Idempotent: repeating for an already-deleted contact is safe; returns
+  /// `false` if [userId] is not a known contact.
+  Future<bool> markContactDeleted(ChatWriter w, String userId) async {
+    final t = w.t;
+    final rows =
+        await t.query('contacts', where: 'user_id = ?', whereArgs: [userId]);
+    if (rows.isEmpty) return false;
+
+    final nowMs = _now().millisecondsSinceEpoch;
+    await t.rawUpdate(
+      'UPDATE contacts SET '
+      'deleted_at = COALESCE(deleted_at, ?), '
+      'device_id = NULL, '
+      'conflict_device_id = NULL, '
+      'conflict_identity_key = NULL, '
+      'conflict_kind = NULL, '
+      'rejected_held = 0 '
+      'WHERE user_id = ?',
+      [nowMs, userId],
+    );
+
+    // Drop any queued direct / SKDM outbox rows to this peer so they are never
+    // retried.
+    await t.delete('outbox',
+        where: 'peer = ? AND group_id IS NULL', whereArgs: [userId]);
+
+    final convId = Conversation.directId(userId);
+    final unsentStatuses = [
+      MessageStatus.uploading.name,
+      MessageStatus.pending.name,
+      MessageStatus.blocked.name,
+      MessageStatus.unreachable.name,
+      MessageStatus.noPqKeys.name,
+    ];
+    final marks = List.filled(unsentStatuses.length, '?').join(',');
+    final pendingRows = await t.query(
+      'messages',
+      columns: ['id'],
+      where: 'conversation_id = ? AND outgoing = 1 AND status IN ($marks)',
+      whereArgs: [convId, ...unsentStatuses],
+    );
+    if (pendingRows.isNotEmpty) {
+      await t.rawUpdate(
+        'UPDATE messages SET status = ? '
+        'WHERE conversation_id = ? AND outgoing = 1 AND status IN ($marks)',
+        [MessageStatus.failed.name, convId, ...unsentStatuses],
+      );
+      final updatedIds = [for (final r in pendingRows) r['id'] as String];
+      for (final id in updatedIds) {
+        w.changes.message(convId, id);
+      }
+      await _lastChanged(w, convId, updatedIds);
+    }
+
+    // Fail any in-flight outgoing attachments in this direct chat.
+    await t.rawUpdate(
+      'UPDATE attachments SET transfer_state = ?, error_code = ? '
+      'WHERE conversation_id = ? AND outgoing = 1 '
+      'AND transfer_state IN (?, ?, ?, ?)',
+      [
+        AttachmentTransferState.failed.name,
+        'account_deleted',
+        convId,
+        AttachmentTransferState.preparing.name,
+        AttachmentTransferState.uploading.name,
+        AttachmentTransferState.uploaded.name,
+        AttachmentTransferState.committed.name,
+      ],
+    );
+
+    // Give up any envelopes kept under an unconfirmed key for this peer so no
+    // confirmation notice remains stuck in the chat.
+    for (final d in await deferredFor(t, userId)) {
+      await deferredToUndecryptable(w, d);
+    }
+
+    w.changes.list = true;
+    w.changes.conversation(convId);
+    return true;
+  }
+
   /// The contact's current device presented [presentedKey], which is not the
   /// key the server reported for it: record it as the contact's current key so
   /// the chat shows "key changed" and sending is held until the user confirms.
@@ -282,7 +370,7 @@ class ChatRepository {
       Uint8List presentedKey) async {
     final n = await w.t.rawUpdate(
         'UPDATE contacts SET identity_key = ?, rejected_held = 0 '
-        'WHERE user_id = ? AND device_id = ? '
+        'WHERE user_id = ? AND device_id = ? AND deleted_at IS NULL '
         'AND (verified_key IS NULL OR verified_key != ?) '
         'AND (identity_key IS NULL OR identity_key != ?) '
         'AND NOT (rejected_key IS NOT NULL AND rejected_device_id = ? '
@@ -610,7 +698,7 @@ class ChatRepository {
         await t.query('contacts', where: 'user_id = ?', whereArgs: [userId]);
     if (rows.isEmpty) return;
     final c = Contact.fromRow(rows.first);
-    if (c.keyChanged || c.deviceConflict) return;
+    if (c.isDeleted || c.keyChanged || c.deviceConflict) return;
     for (final d in await deferredFor(t, userId)) {
       if (d.opensFor(c) || d.underRejected(c)) continue;
       final dev = d.deviceId;

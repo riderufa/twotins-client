@@ -285,6 +285,25 @@ abstract class S {
   String unstrippedMetadataBody(String name);
   String get sendAnyway;
 
+  // ---- account deletion
+  String get deleteAccountTitle;
+  String get deleteAccountAction;
+  String get deleteAccountIntro;
+  String get deleteAccountPermanent;
+  String get deleteAccountPeersKeepHistory;
+  String get deleteAccountGroupsTransfer;
+  String get deleteAccountEmailFreed;
+  String get deleteAccountPasskeyManual;
+  String get deleteAccountConfirmTitle;
+  String get deleteAccountConfirmBody;
+  String get deleteAccountConfirmAction;
+  String get deleteAccountProgress;
+  String get accountDeletedTitle;
+  String get accountDeletedPasskeyHint;
+  String get accountDeletedLabel;
+  String get errWrongAccountPasskey;
+  String get errFreshAuthRequired;
+
   // ---- dev mode
   String get devPasskeyBanner;
 }

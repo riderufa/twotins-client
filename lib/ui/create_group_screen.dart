@@ -29,7 +29,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
 
   Future<void> _loadContacts() async {
     final m = await ref.read(messengerProvider.future);
-    final list = await m?.repo.contacts() ?? const <Contact>[];
+    final list = (await m?.repo.contacts() ?? const <Contact>[])
+        .where((c) => !c.isDeleted)
+        .toList();
     if (mounted) setState(() => _contacts = list);
   }
 

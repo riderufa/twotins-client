@@ -608,5 +608,53 @@ class StringsEn extends S {
   String get sendAnyway => 'Send anyway';
 
   @override
+  String get deleteAccountTitle => 'Delete account';
+  @override
+  String get deleteAccountAction => 'Delete account';
+  @override
+  String get deleteAccountIntro => 'If you delete your account:';
+  @override
+  String get deleteAccountPermanent =>
+      'Your account, contacts, and chat history on this phone will be deleted '
+      'permanently and cannot be recovered.';
+  @override
+  String get deleteAccountPeersKeepHistory =>
+      'Messages already received by your contacts will remain on their devices.';
+  @override
+  String get deleteAccountGroupsTransfer =>
+      'Groups you own will transfer to another member, or close if no one else '
+      'is in them.';
+  @override
+  String get deleteAccountEmailFreed =>
+      'Your email address will be free to use for a new account.';
+  @override
+  String get deleteAccountPasskeyManual =>
+      'Your passkey will remain in your password manager — you can delete it '
+      'manually.';
+  @override
+  String get deleteAccountConfirmTitle => 'Delete account permanently?';
+  @override
+  String get deleteAccountConfirmBody =>
+      'This cannot be undone. You will be asked to confirm with your passkey.';
+  @override
+  String get deleteAccountConfirmAction => 'Delete';
+  @override
+  String get deleteAccountProgress => 'Deleting account…';
+  @override
+  String get accountDeletedTitle => 'Account deleted';
+  @override
+  String get accountDeletedPasskeyHint =>
+      'Your passkey remains in your password manager — you can delete it '
+      'manually.';
+  @override
+  String get accountDeletedLabel => 'Account deleted';
+  @override
+  String get errWrongAccountPasskey =>
+      'You selected a passkey for a different account. Nothing was deleted.';
+  @override
+  String get errFreshAuthRequired =>
+      'Passkey confirmation expired. Please try again.';
+
+  @override
   String get devPasskeyBanner => 'DEV passkey — not for real data';
 }

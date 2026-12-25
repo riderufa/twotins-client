@@ -26,8 +26,15 @@ enum AuthStage {
   ready,
 }
 
-/// Why the user landed on the welcome screen without asking to.
-enum SignedOutReason { sessionEnded }
+/// Why the user landed on the welcome screen without asking to, or after
+/// permanently deleting their account.
+enum SignedOutReason { sessionEnded, accountDeleted }
+
+/// Thrown by [AuthController.deleteAccount] when the user selected a passkey
+/// belonging to a different account during re-authentication.
+class WrongAccountPasskeyException implements Exception {
+  const WrongAccountPasskeyException();
+}
 
 class AuthState {
   const AuthState(
@@ -80,7 +87,16 @@ class AuthController extends Notifier<AuthState> {
   AuthStore get _store => ref.read(authStoreProvider);
   DeviceKeyStore get _keys => ref.read(deviceKeyStoreProvider);
   PasskeyGateway get _passkeys => ref.read(passkeyGatewayProvider);
+  DateTime Function() get _now => ref.read(clockProvider);
   Future<void>? _signingOut;
+  Future<bool>? _deleting;
+  Future<_ReconcileOutcome>? _reconciling;
+  bool _deletingAccount = false;
+
+  /// Window during which `401 unauthorized` / `401 refresh_invalid` after a
+  /// pending deletion request proves the account was deleted (after 24 hours,
+  /// server cleanup deletes revoked sessions too, so the same 401 is ambiguous).
+  static const pendingDeletionWindow = Duration(hours: 24);
 
   @override
   AuthState build() {
@@ -89,8 +105,35 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _start() async {
+    final pending = await _store.loadPendingDeletion();
     final tokens = await _store.loadSession();
     _api.restore(tokens);
+
+    if (pending != null) {
+      if (pending.confirmed) {
+        await _wipeAndFinish(pending.userId);
+        return;
+      }
+      if (tokens == null || tokens.userId != pending.userId) {
+        // Cannot verify with the server: outcome is unproven, never wipe.
+        await _store.savePendingDeletion(null);
+      } else {
+        _api.preserveSessionOn401 = true;
+        final outcome = await _reconcilePendingDeletion(pending);
+        switch (outcome) {
+          case _ReconcileOutcome.deleted:
+            return;
+          case _ReconcileOutcome.unproven:
+            return;
+          case _ReconcileOutcome.alive:
+          case _ReconcileOutcome.offline:
+            // Alive: marker cleared. Offline: marker kept for later check,
+            // continue normal startup so the app does not hang.
+            break;
+        }
+      }
+    }
+
     if (tokens == null) {
       state = const AuthState(AuthStage.signedOut);
       return;
@@ -263,11 +306,210 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState(stage, userId: _api.tokens?.userId, error: e);
   }
 
+  // ---------------------------------------------------------------- deletion
+
+  /// Permanently deletes the currently signed-in account after fresh passkey
+  /// confirmation. Returns `true` if the account was deleted (or confirmed
+  /// deleted after a lost response), `false` if the user cancelled the passkey
+  /// prompt or the session ended without proving deletion.
+  ///
+  /// Throws [WrongAccountPasskeyException] if the user picked a passkey of
+  /// another account (leaving the current session untouched and revoking the
+  /// accidental session on the server), or [ApiException] / [NetworkException]
+  /// / [PasskeyException] if the deletion could not be completed.
+  Future<bool> deleteAccount() =>
+      _deleting ??= _doDeleteAccount().whenComplete(() => _deleting = null);
+
+  Future<bool> _doDeleteAccount() async {
+    final targetUserId = state.userId ?? _api.tokens?.userId;
+    if (targetUserId == null) return false;
+
+    // 1. Always request a fresh passkey ceremony. Pass local device credentials
+    // only when they belong to targetUserId so a failed delete keeps this phone
+    // bound to the same device (and never leaks another account's credentials).
+    final storedDevice = await _store.loadDevice();
+    final matchingDevice =
+        storedDevice != null && storedDevice.userId == targetUserId
+            ? storedDevice
+            : null;
+    final SessionTokens fresh;
+    try {
+      fresh = await _passkeyLogin(matchingDevice);
+    } on PasskeyException catch (e) {
+      if (e.failure == PasskeyFailure.cancelled) return false;
+      rethrow;
+    }
+
+    // 2. Verify the passkey belongs to the account shown on screen BEFORE
+    // replacing the current session.
+    if (fresh.userId != targetUserId) {
+      await _api.logoutToken(fresh.accessToken);
+      throw const WrongAccountPasskeyException();
+    }
+
+    // 3. Install the fresh session (still bound to the same device if ready, or
+    // unbound if on DeviceConflictScreen).
+    await _api.setSession(fresh);
+
+    // 4. Persist the pending-deletion marker BEFORE sending the delete request,
+    // and protect the session from background 401s while the request is in
+    // flight.
+    final requestedAt = _now();
+    final pending = PendingDeletion(targetUserId, requestedAt);
+    await _store.savePendingDeletion(pending);
+    _deletingAccount = true;
+    _api.preserveSessionOn401 = true;
+
+    var keepPreserveOn401 = false;
+    try {
+      await _api.authPost('/v1/me/delete', {'user_id': targetUserId});
+      await _confirmAndWipe(pending);
+      return true;
+    } on ApiException catch (e) {
+      if (e.status == 401) {
+        final outcome = await _handleProbeAuthError(pending, e);
+        return outcome == _ReconcileOutcome.deleted;
+      }
+      if (e.status >= 400 && e.status < 500) {
+        // Definitive rejection (e.g. fresh_auth_required, validation_failed):
+        // account is alive.
+        await _store.savePendingDeletion(null);
+        rethrow;
+      }
+      // 5xx: response may have been lost after commit. Probe immediately.
+      final outcome = await _reconcilePendingDeletion(pending);
+      switch (outcome) {
+        case _ReconcileOutcome.deleted:
+          return true;
+        case _ReconcileOutcome.unproven:
+          return false;
+        case _ReconcileOutcome.alive:
+          rethrow;
+        case _ReconcileOutcome.offline:
+          keepPreserveOn401 = true;
+          rethrow;
+      }
+    } on NetworkException {
+      // Response lost or network dropped: probe immediately.
+      final outcome = await _reconcilePendingDeletion(pending);
+      switch (outcome) {
+        case _ReconcileOutcome.deleted:
+          return true;
+        case _ReconcileOutcome.unproven:
+          return false;
+        case _ReconcileOutcome.alive:
+          rethrow;
+        case _ReconcileOutcome.offline:
+          keepPreserveOn401 = true;
+          rethrow;
+      }
+    } finally {
+      _deletingAccount = false;
+      if (!keepPreserveOn401) {
+        _api.preserveSessionOn401 = false;
+      }
+    }
+  }
+
+  /// Checks any pending unconfirmed deletion marker against the server (e.g.
+  /// after returning to foreground once network is back).
+  Future<void> reconcilePendingDeletion() async {
+    if (_deletingAccount) return;
+    final pending = await _store.loadPendingDeletion();
+    if (pending == null) return;
+    if (pending.confirmed) {
+      await _wipeAndFinish(pending.userId);
+      return;
+    }
+    if (_api.tokens?.userId != pending.userId) {
+      await _store.savePendingDeletion(null);
+      _api.preserveSessionOn401 = false;
+      return;
+    }
+    await _reconcilePendingDeletion(pending);
+  }
+
+  Future<_ReconcileOutcome> _reconcilePendingDeletion(PendingDeletion pending) {
+    return _reconciling ??=
+        _doReconcilePendingDeletion(pending).whenComplete(() => _reconciling = null);
+  }
+
+  Future<_ReconcileOutcome> _doReconcilePendingDeletion(
+      PendingDeletion pending) async {
+    _api.preserveSessionOn401 = true;
+    try {
+      await _api.authGet('/v1/me');
+      // Server accepted the session: account is alive.
+      await _store.savePendingDeletion(null);
+      _api.preserveSessionOn401 = false;
+      return _ReconcileOutcome.alive;
+    } on ApiException catch (e) {
+      if (e.status == 401) {
+        return _handleProbeAuthError(pending, e);
+      }
+      // 5xx or other transient error: keep marker and check later.
+      return _ReconcileOutcome.offline;
+    } on NetworkException {
+      return _ReconcileOutcome.offline;
+    }
+  }
+
+  Future<_ReconcileOutcome> _handleProbeAuthError(
+      PendingDeletion pending, ApiException e) async {
+    final withinWindow =
+        _now().difference(pending.requestedAt) < pendingDeletionWindow;
+    final provesDeletion =
+        (e.code == 'unauthorized' || e.code == 'refresh_invalid') &&
+            withinWindow;
+    if (provesDeletion) {
+      await _confirmAndWipe(pending);
+      return _ReconcileOutcome.deleted;
+    }
+    // session_revoked, refresh_reused, or >= 24h: outcome is not proven.
+    // Never wipe local data; fall back to normal passkey sign-in.
+    await _store.savePendingDeletion(null);
+    _api.preserveSessionOn401 = false;
+    await _endSession(SignedOutReason.sessionEnded);
+    return _ReconcileOutcome.unproven;
+  }
+
+  Future<void> _confirmAndWipe(PendingDeletion pending) async {
+    await _store.savePendingDeletion(pending.markConfirmed());
+    await _wipeAndFinish(pending.userId);
+  }
+
+  Future<void> _wipeAndFinish(String userId) async {
+    _api.preserveSessionOn401 = false;
+    await ref.read(accountWiperProvider).wipe(userId);
+    state = const AuthState(
+      AuthStage.signedOut,
+      signedOutReason: SignedOutReason.accountDeleted,
+    );
+  }
+
   // ---------------------------------------------------------------- session
 
   /// Call when any API call outside this controller fails with a terminal
   /// session error (`refresh_reused`, `session_revoked`, …).
-  Future<void> onSessionLost() => _endSession(SignedOutReason.sessionEnded);
+  ///
+  /// Never wipes local account data unless a valid pending deletion marker is
+  /// verified. Ignored while [deleteAccount] is actively running so background
+  /// 401s (from WebSocket close or in-flight syncs) do not race with deletion.
+  Future<void> onSessionLost() async {
+    if (_deletingAccount) return;
+    final pending = await _store.loadPendingDeletion();
+    if (pending != null) {
+      if (pending.confirmed) {
+        await _wipeAndFinish(pending.userId);
+      } else if (_api.tokens?.userId == pending.userId) {
+        await _reconcilePendingDeletion(pending);
+      } else {
+        await _endSession(SignedOutReason.sessionEnded);
+      }
+      return;
+    }
+    await _endSession(SignedOutReason.sessionEnded);
+  }
 
   /// Signs out. The device credentials and keys stay on the phone, so signing in
   /// again binds the session to the same device without re-registration.
@@ -286,3 +528,5 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState(AuthStage.signedOut, signedOutReason: reason);
   }
 }
+
+enum _ReconcileOutcome { alive, deleted, unproven, offline }

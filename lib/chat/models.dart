@@ -297,6 +297,7 @@ class Contact {
     this.rejectedKey,
     this.rejectedHeld = false,
     this.verifiedAt,
+    this.deletedAt,
   });
 
   /// Every `contacts` column [Contact.fromRow] reads. A query that builds a
@@ -316,6 +317,7 @@ class Contact {
     'rejected_key',
     'rejected_held',
     'verified_at',
+    'deleted_at',
   ];
 
   /// [r] must hold every one of [columns] (checked in debug builds and
@@ -339,6 +341,7 @@ class Contact {
         rejectedKey: r['rejected_key'] as Uint8List?,
         rejectedHeld: (r['rejected_held'] as int) != 0,
         verifiedAt: _time(r['verified_at']),
+        deletedAt: _time(r['deleted_at']),
       );
 
   /// `contacts.conflict_kind`: the conflicting device is recorded for
@@ -392,6 +395,12 @@ class Contact {
   /// not verified. Cleared whenever [verifiedKey] changes.
   final DateTime? verifiedAt;
 
+  /// When this contact's account was permanently deleted (null if active).
+  final DateTime? deletedAt;
+
+  /// Whether this contact permanently deleted their account.
+  bool get isDeleted => deletedAt != null;
+
   /// The server reported a device for this contact that is recorded for
   /// someone else (or, without a trusted key, one more device). Sending is
   /// held until the user confirms the device.
@@ -402,7 +411,8 @@ class Contact {
 
   /// The user has to act before messages to this contact go out: a changed
   /// key, a conflicting device, or a key they rejected.
-  bool get needsConfirmation => keyChanged || deviceConflict || keyRejected;
+  bool get needsConfirmation =>
+      !isDeleted && (keyChanged || deviceConflict || keyRejected);
 
   /// The user compared the safety number of the trusted key.
   bool get isVerified => verifiedAt != null;
@@ -435,7 +445,8 @@ class Contact {
         conflictKind == other.conflictKind &&
         rejectedDeviceId == other.rejectedDeviceId &&
         same(rejectedKey, other.rejectedKey) &&
-        rejectedHeld == other.rejectedHeld;
+        rejectedHeld == other.rejectedHeld &&
+        isDeleted == other.isDeleted;
   }
 
   /// The contact's current key differs from the one the user trusted.

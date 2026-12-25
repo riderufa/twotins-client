@@ -77,6 +77,24 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         ),
         if (reason == SignedOutReason.sessionEnded)
           ErrorBanner(s.sessionEnded),
+        if (reason == SignedOutReason.accountDeleted)
+          Container(
+            key: const ValueKey('account-deleted-banner'),
+            margin: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.accountDeletedTitle, style: text.titleSmall),
+                const SizedBox(height: 4),
+                Text(s.accountDeletedPasskeyHint, style: text.bodyMedium),
+              ],
+            ),
+          ),
         if (_passkeyHelp) const _PasskeyHelp(),
         const SizedBox(height: 32),
         BusyButton(

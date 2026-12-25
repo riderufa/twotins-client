@@ -14,11 +14,10 @@ import 'lifecycle.dart';
 import 'messenger.dart';
 import 'push.dart';
 
+export '../providers.dart' show dbDirectoryProvider;
+
 /// How the account database is opened. Tests: plain SQLite in memory.
 final dbOpenerProvider = Provider<DbOpener>((ref) => openSqlCipher);
-
-/// Directory for database files; null = the app support directory.
-final dbDirectoryProvider = Provider<String?>((ref) => null);
 
 final socketConnectorProvider = Provider<SocketConnector>((ref) => ioSocket);
 
@@ -53,178 +52,210 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
   final (userId, deviceId) = account;
 
   final dbDir = ref.read(dbDirectoryProvider);
-  final db = await AppDb.open(
-    userId: userId,
-    secrets: ref.read(keyValueStoreProvider),
-    opener: ref.read(dbOpenerProvider),
-    directory: dbDir,
-  );
-  final attachmentStorage = await AttachmentStorage.open(
-    userId: userId,
-    baseDirectory: dbDir,
-    cacheDirectory: dbDir == null ? null : '$dbDir/cache',
-  );
-  final store = await SignalStore.open(
-      db.db, deviceId, ref.read(deviceKeyStoreProvider));
-  final repo = ChatRepository(db.db);
-  final auth = ref.read(authProvider.notifier);
-  final settings = ref.read(settingsStoreProvider);
-  final readReceipts = await settings.readReceiptsEnabled(userId);
-  final policy = ref.read(prekeyPolicyProvider);
-  final prekeys = PrekeyMaintainer(
-    api: ref.read(apiClientProvider),
-    store: store,
-    keys: ref.read(deviceKeyStoreProvider),
-    policy: policy,
-    onSessionLost: auth.onSessionLost,
-  );
-  final messenger = Messenger(
-    api: ref.read(apiClientProvider),
-    repo: repo,
-    store: store,
-    userId: userId,
-    deviceId: deviceId,
-    readReceiptsEnabled: readReceipts,
-    onReadReceiptsChanged: (v) => settings.setReadReceiptsEnabled(userId, v),
-    onSessionLost: auth.onSessionLost,
-    prekeys: prekeys,
-    attachmentStorage: attachmentStorage,
-  );
-  unawaited(messenger.startupAttachmentMaintenance().catchError((Object _) {}));
+  final messengerShutdown = ref.read(messengerShutdownProvider);
+  final initDone = Completer<void>();
+  AppDb? openedDb;
+  ChatRepository? openedRepo;
+  Messenger? openedMessenger;
+  PrekeyMaintainer? openedPrekeys;
+  PushManager? openedPush;
+  EventChannel? openedEvents;
+  ForegroundSync? openedForeground;
+  Future<void>? shutdownFuture;
 
-  final pushGateway = ref.read(pushGatewayProvider);
-  final isIosPush = pushGateway is PlatformPushGateway;
-  final push = PushManager(
-    api: ref.read(apiClientProvider),
-    gateway: pushGateway,
-    onInboxSignal: () async {
-      try {
-        await messenger.fetchInbox();
-      } on Object {
-        // Offline or transient error.
-      }
-    },
-    onSessionLost: auth.onSessionLost,
-    wasPermissionAsked: isIosPush
-        ? settings.iosPushPermissionAsked : settings.pushPermissionAsked,
-    markPermissionAsked: isIosPush
-        ? settings.markIosPushPermissionAsked : settings.markPushPermissionAsked,
-  );
-  final signOutHook = ref.read(signOutHookProvider);
-  final unregisterPush = push.unregister;
-  signOutHook.register(unregisterPush);
+  Future<void> shutdown() {
+    return shutdownFuture ??= () async {
+      // Wait for initialization to finish (or fail) before closing resources so
+      // an in-progress open never races with account deletion wiping files.
+      await initDone.future;
+      openedForeground?.dispose();
+      await openedPush?.stop();
+      openedMessenger?.dispose();
+      // A key run in progress finishes its step before the database closes.
+      await openedPrekeys?.dispose();
+      await openedEvents?.stop();
+      await openedRepo?.dispose();
+      await openedDb?.close();
+    }();
+  }
+
+  messengerShutdown.register(shutdown);
 
   final onSync = ref.read(syncObserverProvider);
-
-  // On start and on every (re)connect: also replenish / rotate prekeys, in
-  // the background (a pending batch from an earlier run is published first).
-  Future<void> catchUp() {
-    final work = () async {
-      final pushReg = push.ensureRegistered().catchError((Object _) {});
-      final keyRefresh = prekeys.refresh().catchError((Object _) {});
-      final previewClear =
-          messenger.clearExpiredPreviewCache().catchError((Object _) {});
-      try {
-        await messenger.syncContacts();
-      } on Object {
-        // Offline or transient error.
-      }
-      try {
-        await messenger.syncGroups();
-        await messenger.syncGroupInvites();
-      } on Object {
-        // Offline or transient error.
-      }
-      try {
-        await messenger.fetchInbox();
-        await messenger.flushOutbox();
-        // Contacts were re-read: messages held for lack of a device are queued
-        // again (and sent). Nothing newer is queued while they are held.
-        await messenger.retryHeld();
-      } on Object {
-        // Offline or a transient error: the next signal or reconnect retries.
-      }
-      await Future.wait([pushReg, keyRefresh, previewClear]);
-    }();
-    onSync?.call('catchUp', work);
-    return work;
-  }
-
-  unawaited(push.start());
-
-  EventChannel? events;
-  if (ref.read(liveEventsProvider)) {
-    events = EventChannel(
-      api: ref.read(apiClientProvider),
-      connect: ref.read(socketConnectorProvider),
-      createTimer: ref.read(reconnectTimerProvider),
-      onConnected: catchUp,
-      onSessionRevoked: auth.onSessionLost,
-      onEvent: (type, data) async {
-        switch (type) {
-          case 'inbox':
-            await messenger.fetchInbox();
-          case 'contact_added':
-            await messenger.syncContacts();
-          case 'identity_changed':
-            final user = data['user_id'] as String?;
-            if (user != null) await messenger.refreshContact(user);
-          case 'group_invite':
-            await messenger.syncGroupInvites();
-          case 'group_invite_response':
-            await messenger.syncGroups();
-        }
-      },
-    )..start();
-  } else {
-    unawaited(catchUp());
-  }
-
-  // Back on screen: the socket may sit in its reconnect back-off and pushes
-  // do not arrive everywhere, so fetch and send now and reconnect at once.
-  final foreground = ForegroundSync(
-    initial: ref.read(appLifecycleProvider),
-    keyCheckEvery: policy.checkEvery,
-    createTimer: ref.read(periodicTimerProvider),
-    onKeyTimer: () {
-      final work = prekeys.refresh();
-      onSync?.call('keyTimer', work);
-      unawaited(work);
-    },
-    onResumed: () {
-      // A new connection runs catchUp, which covers the rest.
-      if (events?.reconnectNow() ?? false) return;
-      final work = Future.wait<void>([
-        push.ensureRegistered().catchError((Object _) {}),
-        prekeys.refresh().catchError((Object _) {}),
-        messenger.clearExpiredPreviewCache().catchError((Object _) {}),
-        messenger.fetchInbox().then<void>((_) {}, onError: (_) {}),
-        messenger.flushOutbox().catchError((Object _) {}),
-        messenger.retryHeld().catchError((Object _) {}),
-      ]);
-      onSync?.call('resumed', work);
-      unawaited(work);
-    },
-  );
-  // Closed by Riverpod when this provider is disposed (sign-out).
-  ref.listen(appLifecycleProvider, (_, next) => foreground.onLifecycle(next));
+  final signOutHook = ref.read(signOutHookProvider);
+  Future<void> Function()? unregisterPush;
 
   ref.onDispose(() {
-    signOutHook.clear(unregisterPush);
-    final work = () async {
-      foreground.dispose();
-      await push.stop();
-      messenger.dispose();
-      // A key run in progress finishes its step before the database closes.
-      await prekeys.dispose();
-      await events?.stop();
-      await repo.dispose();
-      await db.close();
-    }();
+    if (unregisterPush != null) signOutHook.clear(unregisterPush);
+    messengerShutdown.clear(shutdown);
+    final work = shutdown();
     onSync?.call('dispose', work);
     unawaited(work);
   });
-  return messenger;
+
+  try {
+    final db = openedDb = await AppDb.open(
+      userId: userId,
+      secrets: ref.read(keyValueStoreProvider),
+      opener: ref.read(dbOpenerProvider),
+      directory: dbDir,
+    );
+    final attachmentStorage = await AttachmentStorage.open(
+      userId: userId,
+      baseDirectory: dbDir,
+      cacheDirectory: dbDir == null ? null : '$dbDir/cache',
+    );
+    final store = await SignalStore.open(
+        db.db, deviceId, ref.read(deviceKeyStoreProvider));
+    final repo = openedRepo = ChatRepository(db.db);
+    final auth = ref.read(authProvider.notifier);
+    final settings = ref.read(settingsStoreProvider);
+    final readReceipts = await settings.readReceiptsEnabled(userId);
+    final policy = ref.read(prekeyPolicyProvider);
+    final prekeys = openedPrekeys = PrekeyMaintainer(
+      api: ref.read(apiClientProvider),
+      store: store,
+      keys: ref.read(deviceKeyStoreProvider),
+      policy: policy,
+      onSessionLost: auth.onSessionLost,
+    );
+    final messenger = openedMessenger = Messenger(
+      api: ref.read(apiClientProvider),
+      repo: repo,
+      store: store,
+      userId: userId,
+      deviceId: deviceId,
+      readReceiptsEnabled: readReceipts,
+      onReadReceiptsChanged: (v) => settings.setReadReceiptsEnabled(userId, v),
+      onSessionLost: auth.onSessionLost,
+      prekeys: prekeys,
+      attachmentStorage: attachmentStorage,
+    );
+    unawaited(messenger.startupAttachmentMaintenance().catchError((Object _) {}));
+
+    final pushGateway = ref.read(pushGatewayProvider);
+    final isIosPush = pushGateway is PlatformPushGateway;
+    final push = openedPush = PushManager(
+      api: ref.read(apiClientProvider),
+      gateway: pushGateway,
+      onInboxSignal: () async {
+        try {
+          await messenger.fetchInbox();
+        } on Object {
+          // Offline or transient error.
+        }
+      },
+      onSessionLost: auth.onSessionLost,
+      wasPermissionAsked: isIosPush
+          ? settings.iosPushPermissionAsked
+          : settings.pushPermissionAsked,
+      markPermissionAsked: isIosPush
+          ? settings.markIosPushPermissionAsked
+          : settings.markPushPermissionAsked,
+    );
+    unregisterPush = push.unregister;
+    signOutHook.register(unregisterPush);
+
+    // On start and on every (re)connect: also replenish / rotate prekeys, in
+    // the background (a pending batch from an earlier run is published first).
+    Future<void> catchUp() {
+      final work = () async {
+        final pushReg = push.ensureRegistered().catchError((Object _) {});
+        final keyRefresh = prekeys.refresh().catchError((Object _) {});
+        final previewClear =
+            messenger.clearExpiredPreviewCache().catchError((Object _) {});
+        try {
+          await messenger.syncContacts();
+        } on Object {
+          // Offline or transient error.
+        }
+        try {
+          await messenger.syncGroups();
+          await messenger.syncGroupInvites();
+        } on Object {
+          // Offline or transient error.
+        }
+        try {
+          await messenger.fetchInbox();
+          await messenger.flushOutbox();
+          // Contacts were re-read: messages held for lack of a device are queued
+          // again (and sent). Nothing newer is queued while they are held.
+          await messenger.retryHeld();
+        } on Object {
+          // Offline or a transient error: the next signal or reconnect retries.
+        }
+        await Future.wait([pushReg, keyRefresh, previewClear]);
+      }();
+      onSync?.call('catchUp', work);
+      return work;
+    }
+
+    unawaited(push.start());
+
+    EventChannel? events;
+    if (ref.read(liveEventsProvider)) {
+      events = openedEvents = EventChannel(
+        api: ref.read(apiClientProvider),
+        connect: ref.read(socketConnectorProvider),
+        createTimer: ref.read(reconnectTimerProvider),
+        onConnected: catchUp,
+        onSessionRevoked: auth.onSessionLost,
+        onEvent: (type, data) async {
+          switch (type) {
+            case 'inbox':
+              await messenger.fetchInbox();
+            case 'contact_added':
+              await messenger.syncContacts();
+            case 'identity_changed':
+              final user = data['user_id'] as String?;
+              if (user != null) await messenger.refreshContact(user);
+            case 'group_invite':
+              await messenger.syncGroupInvites();
+            case 'group_invite_response':
+              await messenger.syncGroups();
+          }
+        },
+      )..start();
+    } else {
+      unawaited(catchUp());
+    }
+
+    // Back on screen: the socket may sit in its reconnect back-off and pushes
+    // do not arrive everywhere, so fetch and send now and reconnect at once.
+    final foreground = openedForeground = ForegroundSync(
+      initial: ref.read(appLifecycleProvider),
+      keyCheckEvery: policy.checkEvery,
+      createTimer: ref.read(periodicTimerProvider),
+      onKeyTimer: () {
+        final work = prekeys.refresh();
+        onSync?.call('keyTimer', work);
+        unawaited(work);
+      },
+      onResumed: () {
+        unawaited(auth.reconcilePendingDeletion().catchError((Object _) {}));
+        // A new connection runs catchUp, which covers the rest.
+        if (events?.reconnectNow() ?? false) return;
+        final work = Future.wait<void>([
+          push.ensureRegistered().catchError((Object _) {}),
+          prekeys.refresh().catchError((Object _) {}),
+          messenger.clearExpiredPreviewCache().catchError((Object _) {}),
+          messenger.fetchInbox().then<void>((_) {}, onError: (_) {}),
+          messenger.flushOutbox().catchError((Object _) {}),
+          messenger.retryHeld().catchError((Object _) {}),
+        ]);
+        onSync?.call('resumed', work);
+        unawaited(work);
+      },
+    );
+    // Closed by Riverpod when this provider is disposed (sign-out).
+    ref.listen(appLifecycleProvider, (_, next) => foreground.onLifecycle(next));
+
+    initDone.complete();
+    return messenger;
+  } on Object {
+    initDone.complete();
+    rethrow;
+  }
 }, retry: (_, _) => null);
 
 /// [load]s now, then after each batch of changes [apply] turns the current
