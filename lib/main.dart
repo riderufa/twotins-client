@@ -303,10 +303,12 @@ class AuthGate extends ConsumerWidget {
       if (next) Navigator.of(context).popUntil((r) => r.isFirst);
     });
     // Reconcile any pending account deletion whenever the app returns to the
-    // foreground on any screen with a session (including DeviceConflictScreen).
+    // foreground on any screen with a session (including DeviceConflictScreen),
+    // once initial startup loading has finished.
     ref.listen(appLifecycleProvider, (prev, next) {
       if (next == AppLifecycleState.resumed &&
-          prev != AppLifecycleState.resumed) {
+          prev != AppLifecycleState.resumed &&
+          ref.read(authProvider).stage != AuthStage.starting) {
         unawaited(
           ref
               .read(authProvider.notifier)

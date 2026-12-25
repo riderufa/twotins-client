@@ -74,14 +74,15 @@ class DeviceCredentials {
 ///   for [userId] and clear this marker last.
 ///
 /// [id] uniquely identifies one deletion attempt so a stale reconciliation
-/// never clears a newer marker. [refreshToken] binds an unconfirmed marker to
-/// the exact session that sent `POST /v1/me/delete`.
+/// never clears a newer marker. [sessionId] binds an unconfirmed marker to
+/// the exact login session that sent `POST /v1/me/delete`, surviving token
+/// rotations of that session while rejecting any different session.
 class PendingDeletion {
   const PendingDeletion(
     this.userId,
     this.requestedAt, {
     this.id = '',
-    this.refreshToken,
+    this.sessionId,
     this.confirmed = false,
   });
 
@@ -89,21 +90,21 @@ class PendingDeletion {
         j['user_id'] as String,
         DateTime.parse(j['requested_at'] as String),
         id: j['id'] as String? ?? '',
-        refreshToken: j['refresh_token'] as String?,
+        sessionId: j['session_id'] as String?,
         confirmed: j['confirmed'] == true,
       );
 
   final String id;
   final String userId;
   final DateTime requestedAt;
-  final String? refreshToken;
+  final String? sessionId;
   final bool confirmed;
 
   PendingDeletion markConfirmed() => PendingDeletion(
         userId,
         requestedAt,
         id: id,
-        refreshToken: refreshToken,
+        sessionId: sessionId,
         confirmed: true,
       );
 
@@ -111,7 +112,7 @@ class PendingDeletion {
         if (id.isNotEmpty) 'id': id,
         'user_id': userId,
         'requested_at': requestedAt.toUtc().toIso8601String(),
-        if (refreshToken != null) 'refresh_token': refreshToken,
+        if (sessionId != null) 'session_id': sessionId,
         'confirmed': confirmed,
       };
 }

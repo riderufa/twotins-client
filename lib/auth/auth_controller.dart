@@ -37,6 +37,13 @@ class WrongAccountPasskeyException implements Exception {
   const WrongAccountPasskeyException();
 }
 
+/// Thrown by [AuthController.deleteAccount] when deletion could not be
+/// confirmed (e.g. session changed mid-flight) so the UI shows a clear error
+/// instead of silently stopping.
+class AccountDeletionUnconfirmedException implements Exception {
+  const AccountDeletionUnconfirmedException();
+}
+
 class AuthState {
   const AuthState(
     this.stage, {
@@ -138,8 +145,9 @@ class AuthController extends Notifier<AuthState> {
         }
       } else if (tokens == null ||
           tokens.userId != pending.userId ||
-          (pending.refreshToken != null &&
-              tokens.refreshToken != pending.refreshToken)) {
+          (pending.sessionId != null &&
+              pending.sessionId!.isNotEmpty &&
+              tokens.sessionId != pending.sessionId)) {
         // Cannot verify with the server using the session that requested
         // deletion: outcome is unproven, never wipe.
         await _clearPendingIfSame(pending);
@@ -374,14 +382,20 @@ class AuthController extends Notifier<AuthState> {
         final wasCurrent = await _wipeConfirmedPending(existing);
         if (wasCurrent) return true;
       } else if (existing.userId == targetUserId &&
-          (existing.refreshToken == null ||
-              _api.tokens?.refreshToken == existing.refreshToken)) {
+          _matchesPendingSession(_api.tokens, existing)) {
         final outcome = await _reconcilePendingDeletion(existing);
         switch (outcome) {
           case _ReconcileOutcome.deleted:
             return true;
           case _ReconcileOutcome.unproven:
+            if (state.stage != AuthStage.signedOut) {
+              throw const AccountDeletionUnconfirmedException();
+            }
+            return false;
           case _ReconcileOutcome.aborted:
+            if (state.stage != AuthStage.signedOut) {
+              throw const AccountDeletionUnconfirmedException();
+            }
             return false;
           case _ReconcileOutcome.offline:
             throw NetworkException('offline');
@@ -429,26 +443,24 @@ class AuthController extends Notifier<AuthState> {
 
     var keepPreserveOn401 = false;
     PendingDeletion? pending;
-    SessionTokens? deleteTokens;
     try {
       await _api.setSession(fresh);
-      // If the device clock is ahead of access_expires_at, refresh now so the
-      // pending marker is bound to the exact refresh token active when
-      // POST /v1/me/delete is sent.
-      await _api.freshAccessToken();
-      final active = deleteTokens = _api.tokens;
-      if (active == null || active.userId != targetUserId) {
-        return false;
+      final active = _api.tokens;
+      if (active == null ||
+          active.userId != targetUserId ||
+          active.sessionId != fresh.sessionId) {
+        throw const AccountDeletionUnconfirmedException();
       }
 
       // 4. Persist the pending-deletion marker BEFORE sending the delete
-      // request, bound to this exact session's refresh token and a unique id.
+      // request, bound to this login session's `sessionId` (which survives
+      // token rotations of this same session) and a unique marker `id`.
       final requestedAt = _now();
       pending = PendingDeletion(
         targetUserId,
         requestedAt,
         id: _uuid.v4(),
-        refreshToken: active.refreshToken,
+        sessionId: active.sessionId,
       );
       await _store.savePendingDeletion(pending);
 
@@ -457,26 +469,32 @@ class AuthController extends Notifier<AuthState> {
       return true;
     } on ApiException catch (e) {
       final p = pending;
-      final tok = deleteTokens;
-      if (p == null || tok == null) rethrow;
+      if (p == null) rethrow;
       if (!e.fromServer) {
         // Locally synthesized error (e.g. session replaced/cleared): never
         // proves deletion.
         await _clearPendingIfSame(p);
-        rethrow;
+        throw const AccountDeletionUnconfirmedException();
       }
       if (e.status == 401) {
         final outcome = e.code == 'unauthorized'
-            ? await _probeRefreshAfterUnauthorized(p, tok)
-            : await _handleRefreshAuthError(p, e, tok);
-        if (outcome == _ReconcileOutcome.offline) {
-          keepPreserveOn401 = true;
-          rethrow;
+            ? await _probeRefreshAfterUnauthorized(p)
+            : await _handleRefreshAuthError(p, e);
+        switch (outcome) {
+          case _ReconcileOutcome.deleted:
+            return true;
+          case _ReconcileOutcome.offline:
+            keepPreserveOn401 = true;
+            rethrow;
+          case _ReconcileOutcome.alive:
+            rethrow;
+          case _ReconcileOutcome.unproven:
+          case _ReconcileOutcome.aborted:
+            if (state.stage != AuthStage.signedOut) {
+              throw const AccountDeletionUnconfirmedException();
+            }
+            return false;
         }
-        if (outcome == _ReconcileOutcome.alive) {
-          rethrow;
-        }
-        return outcome == _ReconcileOutcome.deleted;
       }
       if (e.status >= 400 && e.status < 500) {
         // Definitive rejection (e.g. fresh_auth_required, validation_failed):
@@ -491,6 +509,9 @@ class AuthController extends Notifier<AuthState> {
           return true;
         case _ReconcileOutcome.unproven:
         case _ReconcileOutcome.aborted:
+          if (state.stage != AuthStage.signedOut) {
+            throw const AccountDeletionUnconfirmedException();
+          }
           return false;
         case _ReconcileOutcome.alive:
           rethrow;
@@ -508,6 +529,9 @@ class AuthController extends Notifier<AuthState> {
           return true;
         case _ReconcileOutcome.unproven:
         case _ReconcileOutcome.aborted:
+          if (state.stage != AuthStage.signedOut) {
+            throw const AccountDeletionUnconfirmedException();
+          }
           return false;
         case _ReconcileOutcome.alive:
           rethrow;
@@ -523,12 +547,22 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  static bool _matchesPendingSession(
+      SessionTokens? tokens, PendingDeletion pending) {
+    if (tokens == null || tokens.userId != pending.userId) return false;
+    final sid = pending.sessionId;
+    if (sid != null && sid.isNotEmpty) {
+      return tokens.sessionId == sid;
+    }
+    return true;
+  }
+
   /// Checks any pending deletion marker against the server (on app resume,
   /// periodic retry timer, or background 401).
   Future<void> reconcilePendingDeletion() async {
-    if (_deletingAccount) return;
+    if (_deletingAccount || state.stage == AuthStage.starting) return;
     final pending = await _store.loadPendingDeletion();
-    if (_deletingAccount) return;
+    if (_deletingAccount || state.stage == AuthStage.starting) return;
     if (pending == null) {
       _cancelReconcileTimer();
       return;
@@ -537,11 +571,7 @@ class AuthController extends Notifier<AuthState> {
       await _wipeConfirmedPending(pending);
       return;
     }
-    final current = _api.tokens;
-    if (current == null ||
-        current.userId != pending.userId ||
-        (pending.refreshToken != null &&
-            current.refreshToken != pending.refreshToken)) {
+    if (!_matchesPendingSession(_api.tokens, pending)) {
       await _clearPendingIfSame(pending);
       await _maybeReleasePreserveAndTimer();
       return;
@@ -554,16 +584,21 @@ class AuthController extends Notifier<AuthState> {
         .whenComplete(() => _reconciling = null);
   }
 
-  Future<_ReconcileOutcome> _doReconcilePendingDeletion(
+  Future<_ReconcileOutcome> _abortReconciliation(
       PendingDeletion pending) async {
-    final startTokens = _api.tokens;
-    if (startTokens == null ||
-        startTokens.userId != pending.userId ||
-        (pending.refreshToken != null &&
-            startTokens.refreshToken != pending.refreshToken)) {
+    if (!_matchesPendingSession(_api.tokens, pending)) {
       await _clearPendingIfSame(pending);
       await _maybeReleasePreserveAndTimer();
-      return _ReconcileOutcome.aborted;
+    } else {
+      _scheduleReconcileTimer();
+    }
+    return _ReconcileOutcome.aborted;
+  }
+
+  Future<_ReconcileOutcome> _doReconcilePendingDeletion(
+      PendingDeletion pending) async {
+    if (!_matchesPendingSession(_api.tokens, pending)) {
+      return _abortReconciliation(pending);
     }
 
     _api.preserveSessionOn401 = true;
@@ -574,15 +609,15 @@ class AuthController extends Notifier<AuthState> {
       await _maybeReleasePreserveAndTimer();
       return _ReconcileOutcome.alive;
     } on ApiException catch (e) {
-      if (!e.fromServer || !identical(_api.tokens, startTokens)) {
+      if (!e.fromServer || !_matchesPendingSession(_api.tokens, pending)) {
         // Local error or session changed/closed while probing: never wipe.
-        return _ReconcileOutcome.aborted;
+        return _abortReconciliation(pending);
       }
       if (e.status == 401) {
         if (e.code == 'unauthorized') {
-          return _probeRefreshAfterUnauthorized(pending, startTokens);
+          return _probeRefreshAfterUnauthorized(pending);
         }
-        return _handleRefreshAuthError(pending, e, startTokens);
+        return _handleRefreshAuthError(pending, e);
       }
       // 5xx or other transient error: keep marker and retry later.
       _scheduleReconcileTimer();
@@ -597,9 +632,9 @@ class AuthController extends Notifier<AuthState> {
   /// lost refresh response). Perform a real refresh with the session that
   /// requested deletion to determine the outcome.
   Future<_ReconcileOutcome> _probeRefreshAfterUnauthorized(
-      PendingDeletion pending, SessionTokens startTokens) async {
-    if (!identical(_api.tokens, startTokens)) {
-      return _ReconcileOutcome.aborted;
+      PendingDeletion pending) async {
+    if (!_matchesPendingSession(_api.tokens, pending)) {
+      return _abortReconciliation(pending);
     }
     try {
       await _api.refresh();
@@ -608,11 +643,11 @@ class AuthController extends Notifier<AuthState> {
       await _maybeReleasePreserveAndTimer();
       return _ReconcileOutcome.alive;
     } on ApiException catch (e) {
-      if (!e.fromServer || !identical(_api.tokens, startTokens)) {
-        return _ReconcileOutcome.aborted;
+      if (!e.fromServer || !_matchesPendingSession(_api.tokens, pending)) {
+        return _abortReconciliation(pending);
       }
       if (e.status == 401) {
-        return _handleRefreshAuthError(pending, e, startTokens);
+        return _handleRefreshAuthError(pending, e);
       }
       _scheduleReconcileTimer();
       return _ReconcileOutcome.offline;
@@ -624,12 +659,13 @@ class AuthController extends Notifier<AuthState> {
 
   static const _maxClockSkew = Duration(minutes: 5);
 
-  /// Only a genuine server `401 refresh_invalid` on the exact session that
-  /// sent `/v1/me/delete`, within `[-5m, 24h)`, proves deletion.
+  /// Only a genuine server `401 refresh_invalid` on the exact login session
+  /// (`sessionId`) that sent `/v1/me/delete`, within `[-5m, 24h)`, proves
+  /// deletion.
   Future<_ReconcileOutcome> _handleRefreshAuthError(
-      PendingDeletion pending, ApiException e, SessionTokens startTokens) async {
-    if (!e.fromServer || !identical(_api.tokens, startTokens)) {
-      return _ReconcileOutcome.aborted;
+      PendingDeletion pending, ApiException e) async {
+    if (!e.fromServer || !_matchesPendingSession(_api.tokens, pending)) {
+      return _abortReconciliation(pending);
     }
     final age = _now().difference(pending.requestedAt);
     final withinWindow = age >= -_maxClockSkew && age < pendingDeletionWindow;
@@ -642,7 +678,7 @@ class AuthController extends Notifier<AuthState> {
     // proven. Never wipe local data; fall back to normal passkey sign-in.
     await _clearPendingIfSame(pending);
     await _maybeReleasePreserveAndTimer();
-    if (identical(_api.tokens, startTokens)) {
+    if (_matchesPendingSession(_api.tokens, pending)) {
       await _endSession(SignedOutReason.sessionEnded);
     }
     return _ReconcileOutcome.unproven;
@@ -730,9 +766,7 @@ class AuthController extends Notifier<AuthState> {
           // current account's session loss normally without wiping it.
           await _endSession(SignedOutReason.sessionEnded);
         }
-      } else if (_api.tokens?.userId == pending.userId &&
-          (pending.refreshToken == null ||
-              _api.tokens?.refreshToken == pending.refreshToken)) {
+      } else if (_matchesPendingSession(_api.tokens, pending)) {
         await _reconcilePendingDeletion(pending);
       } else {
         await _endSession(SignedOutReason.sessionEnded);

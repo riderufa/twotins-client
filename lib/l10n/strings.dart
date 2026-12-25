@@ -303,6 +303,7 @@ abstract class S {
   String get accountDeletedLabel;
   String get errWrongAccountPasskey;
   String get errFreshAuthRequired;
+  String get errDeleteUnconfirmed;
 
   // ---- dev mode
   String get devPasskeyBanner;

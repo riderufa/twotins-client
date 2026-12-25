@@ -654,6 +654,9 @@ class StringsEn extends S {
   @override
   String get errFreshAuthRequired =>
       'Passkey confirmation expired. Please try again.';
+  @override
+  String get errDeleteUnconfirmed =>
+      'Could not confirm account deletion. Please try again.';
 
   @override
   String get devPasskeyBanner => 'DEV passkey — not for real data';

@@ -223,6 +223,7 @@ void main() {
       refreshExpiresAt: now.add(const Duration(days: 30)),
       userId: userId,
       deviceId: deviceId,
+      sessionId: 'sess-$userId',
     ));
     await store.saveDevice(DeviceCredentials(userId, deviceId, secret));
     final keys = DeviceKeyStore(kv);
@@ -441,7 +442,7 @@ void main() {
         'u1',
         now.subtract(const Duration(hours: 1)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
       // Refresh succeeds -> live account!
@@ -462,7 +463,7 @@ void main() {
         'u1',
         now.subtract(const Duration(hours: 23)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
       server.onRefresh = (_) async =>
@@ -484,7 +485,7 @@ void main() {
         'u1',
         now.subtract(const Duration(minutes: 10)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
       server.onRefresh = (_) async => _DeleteServer._err(401, 'refresh_reused');
@@ -503,7 +504,7 @@ void main() {
         'u1',
         now.subtract(const Duration(minutes: 10)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
       server.onRefresh = (_) async => throw const SocketException('offline');
@@ -524,7 +525,7 @@ void main() {
         'u1',
         now.subtract(const Duration(hours: 1)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onRefresh = (_) async =>
           _DeleteServer._err(401, 'refresh_invalid');
@@ -543,7 +544,7 @@ void main() {
         'u1',
         now.subtract(const Duration(hours: 25)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
       server.onRefresh = (_) async =>
@@ -866,7 +867,7 @@ void main() {
         'u1',
         now.add(const Duration(hours: 2)),
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
       server.onRefresh = (_) async =>
@@ -967,7 +968,7 @@ void main() {
         'u1',
         now,
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
 
       final refreshStarted = Completer<void>();
@@ -996,14 +997,14 @@ void main() {
       expect(await AuthStore(kv).loadDevice(), isNotNull);
     });
 
-    test('refresh_invalid on a different session than pending.refreshToken '
+    test('refresh_invalid on a different session than pending.sessionId '
         'does NOT wipe', () async {
       await seedReadyAccount('u1', expiredAccess: true);
       await AuthStore(kv).savePendingDeletion(PendingDeletion(
         'u1',
         now.subtract(const Duration(minutes: 5)),
         id: 'm1',
-        refreshToken: 'some-older-session-refresh-token',
+        sessionId: 'some-older-session-id',
       ));
       server.onRefresh = (_) async =>
           _DeleteServer._err(401, 'refresh_invalid');
@@ -1029,7 +1030,7 @@ void main() {
         'u1',
         now,
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => throw const SocketException('offline');
 
@@ -1062,7 +1063,7 @@ void main() {
         'u1',
         now,
         id: 'm1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       server.onMe = (_) async => throw const SocketException('offline');
 
@@ -1134,7 +1135,7 @@ void main() {
         'u1',
         now,
         id: 'marker-1',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
 
       final meStarted = Completer<void>();
@@ -1155,7 +1156,7 @@ void main() {
         'u1',
         now.add(const Duration(seconds: 5)),
         id: 'marker-2',
-        refreshToken: 'init-refresh-u1',
+        sessionId: 'sess-u1',
       ));
       finishMe.complete();
       await rec;
@@ -1183,6 +1184,157 @@ void main() {
       await rec2;
       expect(await del, isTrue);
       expect(passkeys.gets, 1);
+    });
+  });
+
+  group('fix round 2 invariants', () {
+    test('rotation between saving marker and sending delete (lost response): '
+        'deleted account is wiped, live account stays intact', () async {
+      // Part A: account was deleted on server after rotation, response lost.
+      await seedReadyAccount('u1');
+      final c1 = makeContainer();
+      await waitForStage(c1, AuthStage.ready);
+
+      // Fresh passkey token is already expired -> authPost('/v1/me/delete')
+      // rotates the SAME session after PendingDeletion was already saved!
+      server.accessExpiresOverride = now.subtract(const Duration(minutes: 5));
+      var refreshCount = 0;
+      server.onRefresh = (_) async {
+        refreshCount++;
+        if (refreshCount == 1) {
+          return _DeleteServer._json(200, {
+            'access_token': 'rotated-access',
+            'access_expires_at':
+                now.add(const Duration(hours: 1)).toUtc().toIso8601String(),
+            'refresh_token': 'rotated-refresh',
+            'refresh_expires_at':
+                now.add(const Duration(days: 30)).toUtc().toIso8601String(),
+            'user_id': 'u1',
+            'device_id': 'd1',
+          });
+        }
+        return _DeleteServer._err(401, 'refresh_invalid');
+      };
+      server.onDelete = (_) async => throw const SocketException('lost');
+      server.onMe = (_) async => _DeleteServer._err(401, 'unauthorized');
+
+      expect(await c1.read(authProvider.notifier).deleteAccount(), isTrue);
+      expect(refreshCount, 2);
+      expect(c1.read(authProvider).stage, AuthStage.signedOut);
+      expect(c1.read(authProvider).signedOutReason,
+          SignedOutReason.accountDeleted);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isFalse);
+
+      // Part B: same rotation + lost response, but account is still alive.
+      await seedReadyAccount('u1');
+      final c2 = makeContainer();
+      await waitForStage(c2, AuthStage.ready);
+
+      var refreshCount2 = 0;
+      server.onRefresh = (_) async {
+        refreshCount2++;
+        return _DeleteServer._json(200, {
+          'access_token': 'rotated-access-2',
+          'access_expires_at':
+              now.add(const Duration(hours: 1)).toUtc().toIso8601String(),
+          'refresh_token': 'rotated-refresh-2',
+          'refresh_expires_at':
+              now.add(const Duration(days: 30)).toUtc().toIso8601String(),
+          'user_id': 'u1',
+          'device_id': 'd1',
+        });
+      };
+      server.onDelete = (_) async => throw const SocketException('lost');
+      server.onMe = (_) async =>
+          _DeleteServer._json(200, {'user_id': 'u1', 'display_name': 'Alice'});
+
+      await expectLater(
+        c2.read(authProvider.notifier).deleteAccount(),
+        throwsA(isA<NetworkException>()),
+      );
+      expect(refreshCount2, 1);
+      expect(c2.read(authProvider).stage, AuthStage.ready);
+      expect(await AuthStore(kv).loadPendingDeletion(), isNull);
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
+    });
+
+    test('reconcilePendingDeletion during AuthStage.starting does NOT touch marker',
+        () async {
+      await seedReadyAccount('u1');
+      await AuthStore(kv).savePendingDeletion(PendingDeletion(
+        'u1',
+        now,
+        id: 'm-start',
+        sessionId: 'sess-u1',
+      ));
+      // Hold /v1/me so startup stays in AuthStage.starting while we call
+      // reconcilePendingDeletion().
+      final meStarted = Completer<void>();
+      final releaseMe = Completer<void>();
+      server.onMe = (_) async {
+        if (!meStarted.isCompleted) meStarted.complete();
+        await releaseMe.future;
+        return throw const SocketException('offline');
+      };
+
+      final c = makeContainer();
+      expect(c.read(authProvider).stage, AuthStage.starting);
+      // Calling reconcilePendingDeletion BEFORE _start even finishes loading
+      // tokens must be a no-op and must NOT clear the marker.
+      await c.read(authProvider.notifier).reconcilePendingDeletion();
+      expect((await AuthStore(kv).loadPendingDeletion())?.id, 'm-start');
+
+      await meStarted.future;
+      releaseMe.complete();
+      await waitForStage(c, AuthStage.ready);
+      expect((await AuthStore(kv).loadPendingDeletion())?.id, 'm-start');
+    });
+
+    test('onSessionLost between setSession(fresh) and POST /v1/me/delete '
+        'is ignored: nothing wiped and session stays intact on 5xx', () async {
+      await seedReadyAccount('u1');
+
+      // Hook into saveSession: when setSession(fresh) persists the fresh
+      // session, fire onSessionLost() concurrently before POST /v1/me/delete.
+      var fired = false;
+      late final ProviderContainer c2;
+      final wrappedApi = ApiClient(
+        baseUrl: 'https://api.example.test',
+        httpClient: server.client,
+        clock: () => now,
+        onTokens: (t) async {
+          await AuthStore(kv).saveSession(t);
+          if (!fired && t != null && t.accessToken != 'init-access-u1') {
+            fired = true;
+            unawaited(c2.read(authProvider.notifier).onSessionLost());
+          }
+        },
+      );
+      c2 = ProviderContainer(overrides: [
+        keyValueStoreProvider.overrideWithValue(kv),
+        httpClientProvider.overrideWithValue(server.client),
+        apiClientProvider.overrideWithValue(wrappedApi),
+        passkeyGatewayProvider.overrideWithValue(passkeys),
+        pushGatewayProvider.overrideWithValue(push),
+        dbDirectoryProvider.overrideWithValue(tmp.path),
+        clockProvider.overrideWithValue(() => now),
+      ]);
+      addTearDown(c2.dispose);
+      await waitForStage(c2, AuthStage.ready);
+
+      server.onDelete = (_) async => _DeleteServer._err(503, 'internal');
+      server.onMe = (_) async =>
+          _DeleteServer._json(200, {'user_id': 'u1', 'display_name': 'Alice'});
+
+      await expectLater(
+        c2.read(authProvider.notifier).deleteAccount(),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 503)),
+      );
+      expect(fired, isTrue);
+      expect(c2.read(authProvider).stage, AuthStage.ready);
+      expect(wrappedApi.tokens, isNotNull);
+      expect(wrappedApi.tokens!.userId, 'u1');
+      expect(_anyAccountFilesExist(tmp, 'u1'), isTrue);
     });
   });
 }

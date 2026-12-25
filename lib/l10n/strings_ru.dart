@@ -661,6 +661,9 @@ class StringsRu extends S {
   @override
   String get errFreshAuthRequired =>
       'Подтверждение через passkey истекло. Попробуйте ещё раз.';
+  @override
+  String get errDeleteUnconfirmed =>
+      'Не удалось подтвердить удаление аккаунта. Попробуйте ещё раз.';
 
   @override
   String get devPasskeyBanner => 'DEV passkey — не для реальных данных';

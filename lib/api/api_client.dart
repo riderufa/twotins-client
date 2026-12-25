@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 import '../config.dart';
 
@@ -78,15 +79,30 @@ class SessionTokens {
     required this.refreshExpiresAt,
     required this.userId,
     required this.deviceId,
+    this.sessionId = '',
   });
 
-  factory SessionTokens.fromJson(Map<String, dynamic> j) => SessionTokens(
+  static const _uuid = Uuid();
+
+  /// Parses tokens from an API response or persisted JSON.
+  ///
+  /// Pass [sessionId] when rotating tokens of an existing session so the
+  /// client can distinguish same-session rotation from a brand-new session.
+  /// When omitted and absent from [j], a fresh local session id is assigned.
+  factory SessionTokens.fromJson(
+    Map<String, dynamic> j, {
+    String? sessionId,
+  }) =>
+      SessionTokens(
         accessToken: j['access_token'] as String,
         accessExpiresAt: DateTime.parse(j['access_expires_at'] as String),
         refreshToken: j['refresh_token'] as String,
         refreshExpiresAt: DateTime.parse(j['refresh_expires_at'] as String),
         userId: j['user_id'] as String,
         deviceId: j['device_id'] as String?,
+        sessionId: sessionId ??
+            (j['session_id'] as String?) ??
+            _uuid.v4(),
       );
 
   final String accessToken;
@@ -98,6 +114,10 @@ class SessionTokens {
   /// `null` until the session is bound to a device (POST /v1/devices or /replace).
   final String? deviceId;
 
+  /// Local identifier shared across token rotations of the same login session
+  /// and changed whenever a new session is established.
+  final String sessionId;
+
   SessionTokens withDevice(String id) => SessionTokens(
         accessToken: accessToken,
         accessExpiresAt: accessExpiresAt,
@@ -105,6 +125,7 @@ class SessionTokens {
         refreshExpiresAt: refreshExpiresAt,
         userId: userId,
         deviceId: id,
+        sessionId: sessionId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -114,6 +135,7 @@ class SessionTokens {
         'refresh_expires_at': refreshExpiresAt.toUtc().toIso8601String(),
         'user_id': userId,
         'device_id': deviceId,
+        if (sessionId.isNotEmpty) 'session_id': sessionId,
       };
 }
 
@@ -244,24 +266,44 @@ class ApiClient {
   Future<Map<String, dynamic>> _authed(String method, String path,
       {Object? body}) async {
     var t = await _fresh();
+    final epoch = _sessionEpoch;
     try {
       return await _send(method, path, body: body, auth: t.accessToken);
     } on ApiException catch (e) {
-      if (e.code != 'session_expired') rethrow;
-      if (!identical(_tokens, t)) {
-        throw ApiException(401, 'unauthorized', fromServer: false);
+      final cur = _tokens;
+      if (e.code == 'session_expired') {
+        if (cur == null || _sessionEpoch != epoch) {
+          throw ApiException(401, 'session_replaced', fromServer: false);
+        }
+        // Another request already rotated this session while our request was
+        // in flight: retry once with the current token without refreshing again.
+        final next = identical(cur, t) ? await refresh() : cur;
+        return _send(method, path, body: body, auth: next.accessToken);
       }
-      t = await refresh();
-      return _send(method, path, body: body, auth: t.accessToken);
+      if (e.status == 401 && e.fromServer && e.code == 'unauthorized') {
+        // If this same session rotated while our request was in flight, the
+        // server rejects the old access token with `unauthorized`: retry once
+        // with the rotated token.
+        if (cur != null && _sessionEpoch == epoch && !identical(cur, t)) {
+          return _send(method, path, body: body, auth: cur.accessToken);
+        }
+      }
+      if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
+        throw ApiException(401, 'session_replaced', fromServer: false);
+      }
+      rethrow;
     }
   }
 
-  /// Rotates the tokens. Terminal failures (`refresh_reused`, `session_revoked`, …)
-  /// clear the session (unless [preserveSessionOn401] is set) and rethrow.
+  /// Rotates the tokens of the current session. Terminal failures
+  /// (`refresh_reused`, `session_revoked`, …) clear the session (unless
+  /// [preserveSessionOn401] is set) and rethrow.
   ///
-  /// Concurrent calls for the same session share one in-flight request; a new
-  /// session installed via [setSession] or [restore] never joins a refresh of
-  /// the previous session.
+  /// Concurrent calls for the same session share one in-flight request until
+  /// the rotated tokens are both persisted and installed, preventing a second
+  /// refresh with the already-rotated token (`refresh_reused`). A new session
+  /// installed via [setSession] or [restore] never joins a refresh of the
+  /// previous session.
   Future<SessionTokens> refresh() {
     final current = _tokens;
     if (current == null) {
@@ -288,14 +330,21 @@ class ApiClient {
       final j = await _send('POST', '/v1/session/refresh',
           body: {'refresh_token': current.refreshToken}, auth: null);
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw ApiException(401, 'unauthorized', fromServer: false);
+        throw ApiException(401, 'session_replaced', fromServer: false);
       }
-      final next = SessionTokens.fromJson(j);
-      await setSession(next); // persist before first use
+      final next = SessionTokens.fromJson(j, sessionId: current.sessionId);
+      // Persist rotated tokens BEFORE first use while keeping `_refreshing`
+      // active so concurrent requests wait instead of sending a duplicate
+      // refresh with `current.refreshToken`.
+      await _onTokens(next);
+      if (_sessionEpoch != epoch || !identical(_tokens, current)) {
+        throw ApiException(401, 'session_replaced', fromServer: false);
+      }
+      _tokens = next;
       return next;
     } on ApiException catch (e) {
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw ApiException(401, 'unauthorized', fromServer: false);
+        throw ApiException(401, 'session_replaced', fromServer: false);
       }
       if (e.status == 401 && !preserveSessionOn401) {
         await setSession(null);

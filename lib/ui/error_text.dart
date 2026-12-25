@@ -1,5 +1,6 @@
 import '../api/api_client.dart';
-import '../auth/auth_controller.dart' show WrongAccountPasskeyException;
+import '../auth/auth_controller.dart'
+    show AccountDeletionUnconfirmedException, WrongAccountPasskeyException;
 import '../auth/passkeys.dart';
 import '../chat/attachments/attachment_service.dart';
 import '../chat/domain/message_service.dart' show SendBlocked;
@@ -21,6 +22,7 @@ String? errorText(S s, Object e) {
     };
   }
   if (e is WrongAccountPasskeyException) return s.errWrongAccountPasskey;
+  if (e is AccountDeletionUnconfirmedException) return s.errDeleteUnconfirmed;
   if (e is UnsupportedDbVersion) return s.errUnsupportedDbVersion;
   if (e is AttachmentCancelledException) return null;
   if (e is AttachmentTooLargeException) return s.errAttachmentTooLarge;

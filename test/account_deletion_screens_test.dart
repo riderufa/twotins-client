@@ -199,6 +199,25 @@ void main() {
     expect(stub.reconcileCalls, 1);
   });
 
+  testWidgets('AuthGate ignores resumed while in AuthStage.starting',
+      (tester) async {
+    final stub = _StubAuthController(const AuthState(AuthStage.starting));
+    late _ManualAppLifecycle lifecycle;
+    await tester.pumpWidget(_app(
+      const AuthGate(),
+      overrides: [
+        authProvider.overrideWith(() => stub),
+        appLifecycleProvider.overrideWith(() => lifecycle = _ManualAppLifecycle()),
+      ],
+    ));
+    await tester.pump();
+    lifecycle.set(AppLifecycleState.paused);
+    await tester.pump();
+    lifecycle.set(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(stub.reconcileCalls, 0);
+  });
+
   testWidgets('WelcomeScreen shows account deleted banner with passkey hint',
       (tester) async {
     final stub = _StubAuthController(
