@@ -110,10 +110,19 @@ class MemoryStore implements KeyValueStore {
 /// The device this phone is registered as. Survives sign-out so that signing in
 /// again on the same phone binds the session to the device right away.
 class DeviceCredentials {
-  const DeviceCredentials(this.userId, this.deviceId, this.deviceSecret);
+  const DeviceCredentials(
+    this.userId,
+    this.deviceId,
+    this.deviceSecret, {
+    this.identityKey,
+  });
   final String userId;
   final String deviceId;
   final String deviceSecret;
+
+  /// Standard base64 of the public identity key this device was registered
+  /// with; null for records written by builds before this field was added.
+  final String? identityKey;
 }
 
 /// Marker persisted in secure storage before sending `POST /v1/me/delete`.
@@ -211,7 +220,16 @@ class AuthStore {
           deviceSecret.isEmpty) {
         return null;
       }
-      return DeviceCredentials(storedUserId!, deviceId, deviceSecret);
+      final rawIdentityKey = j['identity_key'];
+      final identityKey = rawIdentityKey is String && rawIdentityKey.isNotEmpty
+          ? rawIdentityKey
+          : null;
+      return DeviceCredentials(
+        storedUserId!,
+        deviceId,
+        deviceSecret,
+        identityKey: identityKey,
+      );
     } on Object {
       return null;
     }
@@ -227,6 +245,8 @@ class AuthStore {
         'user_id': d.userId,
         'device_id': d.deviceId,
         'device_secret': d.deviceSecret,
+        if (d.identityKey != null && d.identityKey!.isNotEmpty)
+          'identity_key': d.identityKey,
       }),
     );
   }
