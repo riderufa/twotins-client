@@ -993,6 +993,10 @@ class GroupService {
       if (_stopped()) return;
       await _markFailedIfNotCancelled(messageId);
       onBackgroundUploadDone?.call();
+    } on SessionReplacedException catch (e) {
+      if (_stopped()) return;
+      await _markUploadingAsPending(messageId);
+      if (e.hasSession) onBackgroundUploadRetry?.call();
     } on NetworkException {
       if (_stopped()) return;
       await _markUploadingAsPending(messageId);
@@ -1251,6 +1255,11 @@ class GroupService {
         return;
       } on AttachmentCancelledException {
         rethrow;
+      } on SessionReplacedException catch (e) {
+        await _markUploadingAsPending(messageId);
+        transientDeferred = true;
+        if (e.hasSession && !_stopped()) onBackgroundUploadRetry?.call();
+        return;
       } on NetworkException {
         await _markUploadingAsPending(messageId);
         transientDeferred = true;

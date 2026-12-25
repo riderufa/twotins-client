@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:messenger/api/api_client.dart';
+import 'package:messenger/chat/transport/api_guard.dart';
 import 'package:messenger/config.dart';
 
 SessionTokens tokens(String n, {DateTime? accessExpires}) => SessionTokens(
@@ -227,14 +228,17 @@ void main() {
       }),
     )..restore(tokens('1'));
 
-    final r2 = api.authGet('/v1/contacts');
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final r2 = guard(() => api.authGet('/v1/contacts'));
     await req2Entered.future;
     // First request hits session_expired and completes rotation to access-2.
-    expect(await api.authGet('/v1/me'), {'ok': '/v1/me'});
+    expect(await guard(() => api.authGet('/v1/me')), {'ok': '/v1/me'});
     // Second request now receives session_expired for old access-1.
     releaseReq2.complete();
     expect(await r2, {'ok': '/v1/contacts'});
     expect(refreshCalls, 1);
+    expect(sessionLostCalls, 0);
   });
 
   test('server unauthorized on old token after rotation retries once with new token',
@@ -263,13 +267,16 @@ void main() {
       }),
     )..restore(tokens('1'));
 
-    final r2 = api.authGet('/v1/contacts');
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final r2 = guard(() => api.authGet('/v1/contacts'));
     await req2Entered.future;
-    expect(await api.authGet('/v1/me'), {'ok': '/v1/me'});
+    expect(await guard(() => api.authGet('/v1/me')), {'ok': '/v1/me'});
     releaseReq2.complete();
     expect(await r2, {'ok': '/v1/contacts'});
     expect(refreshCalls, 1);
     expect(api.tokens!.accessToken, 'access-2');
+    expect(sessionLostCalls, 0);
   });
 
   test('local error from a replaced session is NOT terminal for the new session',
@@ -289,7 +296,9 @@ void main() {
       }),
     )..restore(tokens('1'));
 
-    final oldReq = api.authGet('/v1/me');
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final oldReq = guard(() => api.authGet('/v1/me'));
     await reqEntered.future;
     // Install a completely new session.
     await api.setSession(tokens('2'));
@@ -297,10 +306,10 @@ void main() {
 
     await expectLater(
       oldReq,
-      throwsA(isA<ApiException>()
-          .having((e) => e.fromServer, 'fromServer', isFalse)
-          .having((e) => e.isSessionTerminal, 'isSessionTerminal', isFalse)),
+      throwsA(isA<SessionReplacedException>()
+          .having((e) => e.hasSession, 'hasSession', isTrue)),
     );
+    expect(sessionLostCalls, 0);
     expect(api.tokens!.accessToken, 'access-2');
   });
 
@@ -336,9 +345,11 @@ void main() {
       }),
     )..restore(tokens('1'));
 
-    final r2 = api.authGet('/v1/contacts');
+    var sessionLostCalls = 0;
+    final guard = ApiGuard(() async => sessionLostCalls++);
+    final r2 = guard(() => api.authGet('/v1/contacts'));
     await req2Entered.future;
-    final r1 = api.authGet('/v1/me');
+    final r1 = guard(() => api.authGet('/v1/me'));
     // r1 rotated on server and is paused in onTokens (so _tokens is still T1).
     await persistStarted.future;
     // r2 gets 401 unauthorized while onTokens is still awaiting!
@@ -349,5 +360,6 @@ void main() {
     expect(await r1, {'ok': '/v1/me'});
     expect(await r2, {'ok': '/v1/contacts'});
     expect(refreshCalls, 1);
+    expect(sessionLostCalls, 0);
   });
 }

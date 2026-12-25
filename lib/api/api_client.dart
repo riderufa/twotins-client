@@ -53,6 +53,25 @@ class NetworkException implements Exception {
   String toString() => 'NetworkException($cause)';
 }
 
+/// Thrown when an in-flight authenticated request or token refresh belonged to
+/// a session that was closed or replaced (`setSession` / `restore`).
+///
+/// Extends [NetworkException] so transport, outbox, message, group, and
+/// attachment layers treat it as retryable rather than permanently failing
+/// pending work, while never matching `ApiException.isSessionTerminal` on the
+/// new session. [hasSession] is `true` when another session is now installed
+/// (callers may schedule a retry) and `false` when signed out (callers must
+/// not spin retry timers).
+class SessionReplacedException extends NetworkException {
+  SessionReplacedException({required this.hasSession})
+      : super('session_replaced');
+
+  final bool hasSession;
+
+  @override
+  String toString() => 'SessionReplacedException(hasSession: $hasSession)';
+}
+
 /// Whether [error] is a transient network or server error after which a later
 /// key-claim or message-send attempt may succeed (offline, 408/429/5xx,
 /// `rate_limited`, `internal`, `recipient_queue_full`).
@@ -279,7 +298,7 @@ class ApiClient {
       final cur = _tokens;
       if (e.code == 'session_expired') {
         if (cur == null || _sessionEpoch != epoch) {
-          throw ApiException(401, 'session_replaced', fromServer: false);
+          throw SessionReplacedException(hasSession: _tokens != null);
         }
         // Another request already rotated this session while our request was
         // in flight: retry once with the current token without refreshing again.
@@ -302,7 +321,7 @@ class ApiClient {
         }
       }
       if (e.status == 401 && (cur == null || _sessionEpoch != epoch)) {
-        throw ApiException(401, 'session_replaced', fromServer: false);
+        throw SessionReplacedException(hasSession: _tokens != null);
       }
       rethrow;
     }
@@ -319,7 +338,7 @@ class ApiClient {
       return await _send(method, path, body: body, auth: accessToken);
     } on ApiException catch (e) {
       if (e.status == 401 && (_tokens == null || _sessionEpoch != epoch)) {
-        throw ApiException(401, 'session_replaced', fromServer: false);
+        throw SessionReplacedException(hasSession: _tokens != null);
       }
       rethrow;
     }
@@ -360,7 +379,7 @@ class ApiClient {
       final j = await _send('POST', '/v1/session/refresh',
           body: {'refresh_token': current.refreshToken}, auth: null);
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw ApiException(401, 'session_replaced', fromServer: false);
+        throw SessionReplacedException(hasSession: _tokens != null);
       }
       final next = SessionTokens.fromJson(j, sessionId: current.sessionId);
       // Persist rotated tokens BEFORE first use while keeping `_refreshing`
@@ -368,13 +387,13 @@ class ApiClient {
       // refresh with `current.refreshToken`.
       await _onTokens(next);
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw ApiException(401, 'session_replaced', fromServer: false);
+        throw SessionReplacedException(hasSession: _tokens != null);
       }
       _tokens = next;
       return next;
     } on ApiException catch (e) {
       if (_sessionEpoch != epoch || !identical(_tokens, current)) {
-        throw ApiException(401, 'session_replaced', fromServer: false);
+        throw SessionReplacedException(hasSession: _tokens != null);
       }
       if (e.status == 401 && !preserveSessionOn401) {
         await setSession(null);

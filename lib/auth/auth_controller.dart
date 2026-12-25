@@ -519,6 +519,13 @@ class AuthController extends Notifier<AuthState> {
           keepPreserveOn401 = true;
           rethrow;
       }
+    } on SessionReplacedException {
+      final p = pending;
+      if (p != null) await _clearPendingIfSame(p);
+      if (state.stage != AuthStage.signedOut) {
+        throw const AccountDeletionUnconfirmedException();
+      }
+      return false;
     } on NetworkException {
       final p = pending;
       if (p == null) rethrow;
@@ -622,6 +629,8 @@ class AuthController extends Notifier<AuthState> {
       // 5xx or other transient error: keep marker and retry later.
       _scheduleReconcileTimer();
       return _ReconcileOutcome.offline;
+    } on SessionReplacedException {
+      return _abortReconciliation(pending);
     } on NetworkException {
       _scheduleReconcileTimer();
       return _ReconcileOutcome.offline;
@@ -651,6 +660,8 @@ class AuthController extends Notifier<AuthState> {
       }
       _scheduleReconcileTimer();
       return _ReconcileOutcome.offline;
+    } on SessionReplacedException {
+      return _abortReconciliation(pending);
     } on NetworkException {
       _scheduleReconcileTimer();
       return _ReconcileOutcome.offline;

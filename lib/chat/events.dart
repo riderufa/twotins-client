@@ -106,6 +106,8 @@ class EventChannel {
         return;
       }
       _scheduleReconnect();
+    } on SessionReplacedException catch (e) {
+      if (e.hasSession) _scheduleReconnect();
     } on Object {
       _scheduleReconnect();
     } finally {

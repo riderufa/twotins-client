@@ -930,8 +930,8 @@ void main() {
       final oldRefreshFuture = c.read(apiClientProvider).refresh();
       final oldRefreshCheck = expectLater(
         oldRefreshFuture,
-        throwsA(isA<ApiException>()
-            .having((e) => e.fromServer, 'fromServer', isFalse)),
+        throwsA(isA<SessionReplacedException>()
+            .having((e) => e.hasSession, 'hasSession', isTrue)),
       );
       await oldRefreshStarted.future;
 
