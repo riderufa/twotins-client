@@ -5,7 +5,7 @@ import '../auth/passkeys.dart';
 import '../chat/attachments/attachment_service.dart';
 import '../chat/domain/message_service.dart' show SendBlocked;
 import '../l10n/strings.dart';
-import '../storage/app_db.dart' show UnsupportedDbVersion;
+import '../storage/app_db.dart' show DbMigrationFailed, UnsupportedDbVersion;
 
 /// Human-readable text for a failure, or `null` when nothing should be shown
 /// (the user closed the passkey dialog).
@@ -24,6 +24,7 @@ String? errorText(S s, Object e) {
   if (e is WrongAccountPasskeyException) return s.errWrongAccountPasskey;
   if (e is AccountDeletionUnconfirmedException) return s.errDeleteUnconfirmed;
   if (e is UnsupportedDbVersion) return s.errUnsupportedDbVersion;
+  if (e is DbMigrationFailed) return s.errDbMigrationFailed;
   if (e is AttachmentCancelledException) return null;
   if (e is AttachmentTooLargeException) return s.errAttachmentTooLarge;
   if (e is AttachmentDiskSpaceException) return s.errDiskFull;

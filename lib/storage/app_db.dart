@@ -1,12 +1,30 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart' as cipher;
 import 'package:sqflite_sqlcipher/sqlite_api.dart';
 
 import 'secure_store.dart';
+
+/// One schema migration step bringing the database from `version - 1` to
+/// [DbMigrationStep.version].
+///
+/// Runs inside sqflite's exclusive open transaction together with updating
+/// `PRAGMA user_version`, so any thrown error rolls back every step and leaves
+/// the database at its previous version.
+typedef DbMigration = Future<void> Function(Database db);
+
+/// A versioned schema migration step.
+class DbMigrationStep {
+  const DbMigrationStep(this.version, this.migrate);
+
+  /// Target schema version produced by this step (`>= 2`).
+  final int version;
+  final DbMigration migrate;
+}
 
 /// Opens a database file. Production: SQLCipher with [password].
 /// Tests: plain SQLite through sqflite_common_ffi (password ignored).
@@ -36,10 +54,9 @@ Future<Database> openSqlCipher(
       onDowngrade: onDowngrade,
     );
 
-/// Thrown when an existing local database file has a schema version other than
-/// [AppDb.version]. Before the first release the schema is changed in place
-/// without migrations; the database is neither migrated nor deleted
-/// automatically.
+/// Thrown when an existing local database file has a schema version newer than
+/// this version of the app supports. The database is neither modified nor
+/// deleted; the user must update the app to open it.
 class UnsupportedDbVersion implements Exception {
   const UnsupportedDbVersion({required this.found, required this.expected});
 
@@ -48,8 +65,30 @@ class UnsupportedDbVersion implements Exception {
 
   @override
   String toString() =>
-      'UnsupportedDbVersion: database version $found is not supported '
-      '(expected $expected); delete the database or reinstall the app';
+      'UnsupportedDbVersion: database version $found is newer than '
+      'supported version $expected; update the app';
+}
+
+/// Thrown when migrating an existing local database from [fromVersion] to
+/// [toVersion] fails at [failedVersion]. sqflite rolls back the open
+/// transaction, leaving the database at [fromVersion] with its data intact.
+class DbMigrationFailed implements Exception {
+  const DbMigrationFailed({
+    required this.fromVersion,
+    required this.toVersion,
+    required this.failedVersion,
+    required this.cause,
+  });
+
+  final int fromVersion;
+  final int toVersion;
+  final int failedVersion;
+  final Object cause;
+
+  @override
+  String toString() =>
+      'DbMigrationFailed: failed to migrate database from version '
+      '$fromVersion to $toVersion at step $failedVersion: $cause';
 }
 
 /// The account's local encrypted database: Signal protocol state, contacts,
@@ -59,24 +98,80 @@ class UnsupportedDbVersion implements Exception {
 /// One file per account. The 256-bit key is random and lives in secure storage
 /// (Keychain / Android Keystore), never next to the file.
 ///
-/// Before the first release the schema is edited in place at [version] 1 with
-/// no migrations; opening a database of another version fails with
-/// [UnsupportedDbVersion] without modifying the file.
+/// Schema [version] 1 is frozen: every schema change must bump [version], add
+/// the corresponding [DbMigrationStep] to [migrations], and add a test
+/// migrating a populated database from the previous version. Fresh databases
+/// create version 1 and run the same [migrations] in order so fresh and
+/// upgraded schemas stay identical.
 class AppDb {
   AppDb._(this.db);
   final Database db;
 
   static const version = 1;
 
+  /// Ordered schema migration steps for versions `2..version`.
+  /// Version 1 is created by [_createV1] and is frozen.
+  static const List<DbMigrationStep> migrations = <DbMigrationStep>[];
+
   /// The incoming statuses counted as unread (and shown with a badge).
   static const unreadStatuses = "('received', 'undecryptable', 'unsupported')";
+
+  /// Verifies that [steps] form a contiguous, duplicate-free, ascending
+  /// sequence covering `2..targetVersion`.
+  static void validateMigrations(
+    int targetVersion,
+    List<DbMigrationStep> steps,
+  ) {
+    if (targetVersion < 1) {
+      throw ArgumentError.value(
+        targetVersion,
+        'targetVersion',
+        'must be >= 1',
+      );
+    }
+    final seen = <int>{};
+    var previous = 1;
+    for (final step in steps) {
+      if (step.version <= 1) {
+        throw ArgumentError(
+          'Invalid migration version ${step.version}: version 1 is frozen',
+        );
+      }
+      if (!seen.add(step.version)) {
+        throw ArgumentError(
+          'Duplicate migration step for version ${step.version}',
+        );
+      }
+      if (step.version > targetVersion) {
+        throw ArgumentError(
+          'Migration version ${step.version} exceeds target version '
+          '$targetVersion',
+        );
+      }
+      if (step.version < previous) {
+        throw ArgumentError(
+          'Migrations must be ordered ascending (got ${step.version} after '
+          '$previous)',
+        );
+      }
+      previous = step.version;
+    }
+    for (var v = 2; v <= targetVersion; v++) {
+      if (!seen.contains(v)) {
+        throw ArgumentError('Missing migration step for version $v');
+      }
+    }
+  }
 
   static Future<AppDb> open({
     required String userId,
     required KeyValueStore secrets,
     DbOpener opener = openSqlCipher,
     String? directory,
+    @visibleForTesting int schemaVersion = version,
+    @visibleForTesting List<DbMigrationStep> migrationSteps = migrations,
   }) async {
+    validateMigrations(schemaVersion, migrationSteps);
     final keyName = 'db.key.$userId';
     var key = await secrets.read(keyName);
     if (key == null) {
@@ -88,20 +183,67 @@ class AppDb {
     final db = await opener(
       p.join(dir, 'messenger_$userId.db'),
       key,
-      version: version,
-      onCreate: _create,
-      onUpgrade: _unsupportedVersion,
-      onDowngrade: _unsupportedVersion,
+      version: schemaVersion,
+      onCreate: (db, newVersion) async {
+        await _createV1(db);
+        await _runMigrations(
+          db,
+          fromVersion: 1,
+          toVersion: newVersion,
+          steps: migrationSteps,
+        );
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 1) {
+          throw DbMigrationFailed(
+            fromVersion: oldVersion,
+            toVersion: newVersion,
+            failedVersion: oldVersion,
+            cause: StateError('Unsupported schema version $oldVersion'),
+          );
+        }
+        await _runMigrations(
+          db,
+          fromVersion: oldVersion,
+          toVersion: newVersion,
+          steps: migrationSteps,
+        );
+      },
+      onDowngrade: _newerVersion,
     );
     return AppDb._(db);
   }
 
-  static Future<void> _unsupportedVersion(
+  static Future<void> _newerVersion(
       Database db, int oldVersion, int newVersion) async {
     throw UnsupportedDbVersion(found: oldVersion, expected: newVersion);
   }
 
-  static Future<void> _create(Database db, int version) async {
+  static Future<void> _runMigrations(
+    Database db, {
+    required int fromVersion,
+    required int toVersion,
+    required List<DbMigrationStep> steps,
+  }) async {
+    for (final step in steps) {
+      if (step.version <= fromVersion) continue;
+      if (step.version > toVersion) break;
+      try {
+        await step.migrate(db);
+      } on Object catch (e) {
+        throw DbMigrationFailed(
+          fromVersion: fromVersion,
+          toVersion: toVersion,
+          failedVersion: step.version,
+          cause: e,
+        );
+      }
+    }
+  }
+
+  /// Frozen schema for version 1. Do not modify in place; bump [version] and
+  /// append a [DbMigrationStep] to [migrations] instead.
+  static Future<void> _createV1(Database db) async {
     final b = db.batch();
 
     // ---- Signal protocol state

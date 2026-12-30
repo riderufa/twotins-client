@@ -443,8 +443,13 @@ class StringsEn extends S {
   String errServer(String code) => 'Server error ($code). Please try again.';
   @override
   String get errUnsupportedDbVersion =>
-      'The local database format is not supported by this version of the app. '
-      'Delete the database or reinstall the app.';
+      'Your chats were saved by a newer version of TwoTins. Update the app to '
+      'open them — your messages are safe.';
+  @override
+  String get errDbMigrationFailed =>
+      'Could not update the local database. Restart the app; if that does not '
+      'help, contact support. Do not uninstall the app, or your chat history '
+      'will be lost.';
   @override
   String get errUnknown => 'Something went wrong. Please try again.';
 

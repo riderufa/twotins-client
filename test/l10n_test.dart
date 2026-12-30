@@ -37,11 +37,42 @@ void main() {
     expect(errorText(const StringsRu(), e), contains('больше не поддерживается'));
   });
 
-  test('UnsupportedDbVersion explains how to recover in en and ru', () {
-    const e = UnsupportedDbVersion(found: 10, expected: 1);
-    expect(errorText(const StringsEn(), e),
-        contains('Delete the database or reinstall the app'));
-    expect(errorText(const StringsRu(), e),
-        contains('Удалите базу или переустановите приложение'));
+  test('database version and migration errors never advise deleting or reinstalling',
+      () {
+    const newer = UnsupportedDbVersion(found: 10, expected: 1);
+    final failed = DbMigrationFailed(
+      fromVersion: 1,
+      toVersion: 2,
+      failedVersion: 2,
+      cause: StateError('boom'),
+    );
+
+    final newerEn = errorText(const StringsEn(), newer)!;
+    final newerRu = errorText(const StringsRu(), newer)!;
+    final failedEn = errorText(const StringsEn(), failed)!;
+    final failedRu = errorText(const StringsRu(), failed)!;
+
+    expect(newerEn.toLowerCase(), contains('update the app'));
+    expect(newerEn.toLowerCase(), contains('safe'));
+    expect(newerRu.toLowerCase(), contains('обновите приложение'));
+    expect(newerRu.toLowerCase(), contains('сообщения на месте'));
+
+    expect(failedEn.toLowerCase(), contains('restart the app'));
+    expect(failedEn.toLowerCase(), contains('support'));
+    expect(failedEn.toLowerCase(), contains('do not uninstall'));
+    expect(failedRu.toLowerCase(), contains('перезапустите приложение'));
+    expect(failedRu.toLowerCase(), contains('поддержку'));
+    expect(failedRu.toLowerCase(), contains('не удаляйте приложение'));
+
+    for (final text in [newerEn, failedEn]) {
+      final lower = text.toLowerCase();
+      expect(lower, isNot(contains('delete the database')));
+      expect(lower, isNot(contains('reinstall')));
+    }
+    for (final text in [newerRu, failedRu]) {
+      final lower = text.toLowerCase();
+      expect(lower, isNot(contains('удалите базу')));
+      expect(lower, isNot(contains('переустановите')));
+    }
   });
 }

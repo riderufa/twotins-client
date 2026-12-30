@@ -206,6 +206,7 @@ abstract class S {
   String get errPasskeyInvalid;
   String errServer(String code);
   String get errUnsupportedDbVersion;
+  String get errDbMigrationFailed;
   String get errUnknown;
 
   // ---- app version no longer supported (426 client_update_required)

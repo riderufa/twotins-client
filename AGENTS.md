@@ -21,5 +21,7 @@ write in a PR is visible to everyone. The server lives in a private repository; 
   Don't change the global git config.
 - **Stack:** `material_ui`, Riverpod 3 without codegen, strings in `lib/l10n/` (English primary, Russian). libsignal through
   flutter_rust_bridge (`native/`; generated bindings in `lib/crypto/native/`). Local data in SQLCipher; `SignalStore.unit()`
-  commits protocol state together with messages and outbox rows. Before the first release the schema
-  (`lib/storage/app_db.dart`) is edited in place at version 1, without migrations.
+  commits protocol state together with messages and outbox rows. Schema version 1 (`lib/storage/app_db.dart`) is frozen:
+  every schema change must bump `AppDb.version`, add a migration step in `AppDb.migrations`, and add a test migrating a
+  populated database from the previous version. Do not change the secure-storage format (`lib/storage/secure_store.dart`)
+  without keeping support for the previous format.

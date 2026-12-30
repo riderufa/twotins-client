@@ -474,5 +474,27 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('ChatsScreen shows friendly error on DbMigrationFailed',
+        (tester) async {
+      await tester.pumpWidget(_app([
+        messengerProvider.overrideWith(
+          (ref) => Future<Messenger?>.error(
+            DbMigrationFailed(
+              fromVersion: 1,
+              toVersion: 2,
+              failedVersion: 2,
+              cause: StateError('disk full'),
+            ),
+          ),
+        ),
+        groupInvitesProvider.overrideWith((ref) => Stream.value(const [])),
+      ], const ChatsScreen()));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(const StringsEn().errDbMigrationFailed),
+        findsOneWidget,
+      );
+    });
   });
 }
