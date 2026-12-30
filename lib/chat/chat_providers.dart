@@ -218,6 +218,11 @@ final messengerProvider = FutureProvider<Messenger?>((ref) async {
           // Offline or transient error.
         }
         try {
+          if (!disposed) await messenger.seedReviewSamples();
+        } on Object {
+          // Offline or transient error; retried on the next sync.
+        }
+        try {
           if (!disposed) await messenger.fetchInbox();
           if (!disposed) await messenger.flushOutbox();
           // Contacts were re-read: messages held for lack of a device are queued

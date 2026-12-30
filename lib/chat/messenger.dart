@@ -24,6 +24,7 @@ import 'domain/message_service.dart';
 import 'domain/outgoing.dart';
 import 'domain/read_receipts.dart';
 import 'domain/report_service.dart';
+import 'domain/review_samples.dart';
 import 'session/session_service.dart';
 import 'transport/api_guard.dart';
 import 'transport/inbox_receiver.dart';
@@ -158,6 +159,12 @@ class Messenger {
       onUnblocked: _onUnblocked,
     );
     reports = ReportService(api: this.api, guard: guard);
+    reviewSamples = ReviewSamplesService(
+      api: this.api,
+      repo: repo,
+      guard: guard,
+      clock: clock,
+    );
     inbox = InboxReceiver(
       api: this.api,
       repo: repo,
@@ -201,6 +208,7 @@ class Messenger {
   late final IncomingProcessor incoming;
   late final BlockService blocks;
   late final ReportService reports;
+  late final ReviewSamplesService reviewSamples;
   late final AttachmentService? attachments;
 
   /// Envelope (ciphertext format) version: 2 = libsignal with PQXDH.
@@ -553,6 +561,10 @@ class Messenger {
 
   Future<ReportResult> submitReport(ReportSubmission submission) =>
       reports.submit(submission);
+
+  /// Seeds local-only sample messages and the group title for app store review
+  /// accounts once per local database.
+  Future<bool> seedReviewSamples() => reviewSamples.seedIfNeeded();
 
   // ------------------------------------------------------------- groups
 

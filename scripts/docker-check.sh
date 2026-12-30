@@ -252,11 +252,14 @@ if [[ -n "$SERVER_DIR" ]]; then
   docker build -q --force-rm -t "$P-api" "$SERVER_DIR" >/dev/null
   # distroless runs as nonroot (65532): give it the mail volume
   docker run --rm -v "$P-mail:/mail" "$PG_IMAGE" chown 65532:65532 /mail
+  REVIEW_EMAIL=${REVIEW_EMAIL:-review-e2e@example.com}
+  REVIEW_CODE=${REVIEW_CODE:-424242}
   docker run -d --name "$P-api" --network "$P" -v "$P-mail:/mail" \
     -e APP_ENV=dev -e LISTEN_ADDR=:8080 \
     -e PUBLIC_BASE_URL="http://$P-api:8080" -e WEBAUTHN_ORIGINS=http://localhost:8080 \
     -e DATABASE_URL="$DB/messenger?sslmode=disable" \
     -e MAIL_DRIVER=file -e MAIL_FILE_DIR=/mail -e LOCAL_STORAGE_DIR=/tmp/blobs \
+    -e REVIEW_EMAIL="$REVIEW_EMAIL" -e REVIEW_CODE="$REVIEW_CODE" \
     "$P-api" >/dev/null
 fi
 
@@ -304,6 +307,8 @@ docker run --rm --init --name "$P-client" --network "$P" \
   -v "$CACHE_VOL_GRADLE:/root/.gradle" \
   -v "$CACHE_VOL_PUB:/root/.pub-cache" \
   -e API="${SERVER_DIR:+http://$P-api:8080}" \
+  -e REVIEW_EMAIL="${REVIEW_EMAIL:-}" \
+  -e REVIEW_CODE="${REVIEW_CODE:-}" \
   -e RUST_VERSION="$RUST_VERSION" \
   -e CARGO_HOME=/cache/cargo/home \
   -e GRADLE_USER_HOME=/root/.gradle \
@@ -365,6 +370,7 @@ docker run --rm --init --name "$P-client" --network "$P" \
       for _ in $(seq 30); do curl -sf "$API/readyz" >/dev/null && break; sleep 1; done
       MESSENGER_SIGNAL_LIB="$LIB" \
       E2E_BASE_URL=$API E2E_ORIGIN=http://localhost:8080 E2E_MAIL_DIR=/mail \
+      E2E_REVIEW_EMAIL="$REVIEW_EMAIL" E2E_REVIEW_CODE="$REVIEW_CODE" \
         flutter test --concurrency=1 test/integration
     else
       sub "SKIPPED: end-to-end tests (SERVER_DIR is not set)"

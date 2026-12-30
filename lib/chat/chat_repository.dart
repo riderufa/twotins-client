@@ -2492,6 +2492,119 @@ class ChatRepository {
         }
       });
 
+  // ------------------------------------------------------------- review samples
+
+  static const reviewSamplesSeededKey = 'review_samples_seeded';
+
+  /// Whether local review sample chats have already been seeded for this
+  /// database.
+  Future<bool> hasReviewSamplesSeeded([DatabaseExecutor? ex]) async {
+    final rows = await (ex ?? db).query(
+      'sync_state',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [reviewSamplesSeededKey],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Whether this account has at least one active (not closed, active member)
+  /// group whose local name is empty.
+  Future<bool> hasUnnamedActiveGroup([DatabaseExecutor? ex]) async {
+    final rows = await (ex ?? db).query(
+      'groups',
+      columns: ['1'],
+      where: "closed = 0 AND my_role IS NOT NULL AND TRIM(name) = ''",
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Atomically seeds local review sample chats (group title if unset, direct
+  /// and group sample messages, and the `sync_state` marker) in one
+  /// transaction. Returns `true` if seeded, `false` if already seeded or if
+  /// the review contact or active review group is missing locally.
+  Future<bool> seedReviewSamples({
+    required String contactUserId,
+    required String groupId,
+    required String groupName,
+    required List<ChatMessage> directMessages,
+    required List<ChatMessage> groupMessages,
+    Future<void> Function(Transaction t)? onBeforeCommit,
+  }) =>
+      write((w) async {
+        final t = w.t;
+        if (await hasReviewSamplesSeeded(t)) return false;
+
+        final contactRows = await t.query(
+          'contacts',
+          columns: ['user_id'],
+          where: 'user_id = ? AND deleted_at IS NULL',
+          whereArgs: [contactUserId],
+          limit: 1,
+        );
+        if (contactRows.isEmpty) return false;
+
+        final groupRows = await t.query(
+          'groups',
+          columns: ['name'],
+          where: 'group_id = ? AND closed = 0 AND my_role IS NOT NULL',
+          whereArgs: [groupId],
+          limit: 1,
+        );
+        if (groupRows.isEmpty) return false;
+
+        final directConvId = await ensureDirect(w, contactUserId);
+        final groupConvId = await ensureGroupConversation(w, groupId);
+
+        final currentName = (groupRows.first['name'] as String? ?? '').trim();
+        if (currentName.isEmpty) {
+          await t.update(
+            'groups',
+            {'name': groupName},
+            where: 'group_id = ?',
+            whereArgs: [groupId],
+          );
+          w.changes.conversation(groupConvId);
+        }
+
+        for (final m in directMessages) {
+          if (m.conversationId != directConvId) {
+            throw ArgumentError.value(
+                m.conversationId, 'directMessages', 'must match $directConvId');
+          }
+          if (m.outgoing) {
+            await saveOutgoing(w, m);
+          } else {
+            await insertIncoming(w, m);
+          }
+        }
+
+        for (final m in groupMessages) {
+          if (m.conversationId != groupConvId) {
+            throw ArgumentError.value(
+                m.conversationId, 'groupMessages', 'must match $groupConvId');
+          }
+          if (m.outgoing) {
+            await saveOutgoing(w, m);
+          } else {
+            await insertIncoming(w, m);
+          }
+        }
+
+        await t.insert(
+          'sync_state',
+          {'key': reviewSamplesSeededKey, 'value': '1'},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+
+        if (onBeforeCommit != null) {
+          await onBeforeCommit(t);
+        }
+        return true;
+      });
+
   // ------------------------------------------------------------- reports
 
   /// Incoming messages in [conversationId] eligible to attach to a report:

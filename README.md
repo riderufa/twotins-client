@@ -729,6 +729,13 @@ storage    ChatRepository (+ ChatWriter for writes inside a unit), AppDb
   (shown like a missing Kyber prekey). A one-time prekey of an unknown type is left out and the session starts
   without it (PQXDH does not need one), so retries do not waste claimed keys.
 
+- **Review sample chats:** for app store review accounts (identified by the optional `review` field on
+  `GET /v1/me`), the client populates the pre-provisioned direct chat and group with a local group title
+  (`Test group`) and a few short sample messages once per local database. Ordinary accounts with named groups
+  do not make an extra `/v1/me` request. Sample messages are created strictly on the device: they never enter
+  the outbox and do not trigger read receipts or notifications. Their text reaches the server only if the
+  user attaches a sample to an abuse report.
+
 ## Known gaps
 - Restoring an older backup onto the same device is not caught by the paired `install_id` marker: keychain and files still match, so Signal ratchet state rolls back to the backup point.
 - A socket the OS dropped silently in the background still looks open on resume, so `reconnectNow` keeps it;
