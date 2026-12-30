@@ -39,12 +39,12 @@ typedef _Trigger = ({
   String sql,
 });
 
-/// Reference schema snapshot of a fresh v10 database captured on `origin/main`
-/// (`a44b21e`) before collapsing migrations into schema v1.
+/// Frozen reference schema snapshot for version 1.
 ///
-/// Compared structurally (column order and formatting of `CREATE TABLE` SQL
-/// may differ because `ALTER TABLE` steps are gone).
-const Map<String, Map<String, _Col>> _v10Tables = {
+/// Do not update this snapshot to match an in-place edit of v1: version 1 is
+/// frozen so existing user databases can be migrated without losing chats.
+/// Add a new [DbMigrationStep] in `AppDb.migrations` and bump `AppDb.version`.
+const Map<String, Map<String, _Col>> _v1Tables = {
   'attachments': {
     'message_id': (type: 'TEXT', notnull: 0, dfltValue: null, pk: 1),
     'conversation_id': (type: 'TEXT', notnull: 1, dfltValue: null, pk: 0),
@@ -273,7 +273,7 @@ const Map<String, Map<String, _Col>> _v10Tables = {
   },
 };
 
-const Map<String, Map<String, _ExplicitIndex>> _v10ExplicitIndexes = {
+const Map<String, Map<String, _ExplicitIndex>> _v1ExplicitIndexes = {
   'attachments': {
     'attachments_by_conversation': (
       unique: 0,
@@ -343,7 +343,7 @@ const Map<String, Map<String, _ExplicitIndex>> _v10ExplicitIndexes = {
   },
 };
 
-const Map<String, List<_AutoIndex>> _v10AutoIndexes = {
+const Map<String, List<_AutoIndex>> _v1AutoIndexes = {
   'attachments': [
     (unique: 1, origin: 'pk', columns: 'message_id'),
   ],
@@ -433,7 +433,7 @@ const Map<String, List<_AutoIndex>> _v10AutoIndexes = {
   ],
 };
 
-const Map<String, _Trigger> _v10Triggers = {
+const Map<String, _Trigger> _v1Triggers = {
   'contacts_verified_key_changed': (
     table: 'contacts',
     sql: 'CREATE TRIGGER contacts_verified_key_changed '
@@ -445,12 +445,126 @@ const Map<String, _Trigger> _v10Triggers = {
   ),
 };
 
+typedef _SchemaSnapshot = ({
+  Map<String, Map<String, _Col>> tables,
+  Map<String, Map<String, _ExplicitIndex>> explicitIndexes,
+  Map<String, List<_AutoIndex>> autoIndexes,
+  Map<String, _Trigger> triggers,
+});
+
+const _frozenV1Reason =
+    'Schema v1 is frozen and must not be modified in place; add a new '
+    'migration step in AppDb.migrations and bump AppDb.version instead.';
+
 String _normSql(String sql) => sql.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 String? _extractWhere(String? sql) {
   if (sql == null) return null;
   final m = RegExp(r'\bWHERE\s+(.+)$', caseSensitive: false).firstMatch(_normSql(sql));
   return m?.group(1)?.trim();
+}
+
+Future<_SchemaSnapshot> _readSchema(Database d) async {
+  final master = await d.rawQuery(
+    "SELECT type, name, tbl_name, sql FROM sqlite_master "
+    "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+  );
+
+  final tableNames = [
+    for (final r in master)
+      if (r['type'] == 'table') r['name'] as String,
+  ];
+  final indexSqlByName = {
+    for (final r in master)
+      if (r['type'] == 'index') r['name'] as String: r['sql'] as String?,
+  };
+
+  final tables = <String, Map<String, _Col>>{};
+  final explicitIndexes = <String, Map<String, _ExplicitIndex>>{};
+  final autoIndexes = <String, List<_AutoIndex>>{};
+
+  for (final table in tableNames) {
+    final colRows = await d.rawQuery('PRAGMA table_info($table)');
+    tables[table] = {
+      for (final c in colRows)
+        c['name'] as String: (
+          type: c['type'] as String,
+          notnull: c['notnull'] as int,
+          dfltValue: c['dflt_value'] as String?,
+          pk: c['pk'] as int,
+        ),
+    };
+
+    final idxList = await d.rawQuery('PRAGMA index_list($table)');
+    final explicit = <String, _ExplicitIndex>{};
+    final auto = <_AutoIndex>[];
+    for (final idx in idxList) {
+      final name = idx['name'] as String;
+      final origin = idx['origin'] as String;
+      final info = await d.rawQuery('PRAGMA index_info($name)');
+      final cols = [for (final c in info) c['name'] as String].join(',');
+      if (origin == 'c') {
+        explicit[name] = (
+          unique: idx['unique'] as int,
+          partial: idx['partial'] as int,
+          columns: cols,
+          where: _extractWhere(indexSqlByName[name]),
+        );
+      } else {
+        auto.add((
+          unique: idx['unique'] as int,
+          origin: origin,
+          columns: cols,
+        ));
+      }
+    }
+    if (explicit.isNotEmpty) explicitIndexes[table] = explicit;
+    autoIndexes[table] = auto;
+  }
+
+  final triggers = <String, _Trigger>{
+    for (final r in master)
+      if (r['type'] == 'trigger')
+        r['name'] as String: (
+          table: r['tbl_name'] as String,
+          sql: _normSql(r['sql'] as String),
+        ),
+  };
+
+  return (
+    tables: tables,
+    explicitIndexes: explicitIndexes,
+    autoIndexes: autoIndexes,
+    triggers: triggers,
+  );
+}
+
+void _expectSchemasEqual(_SchemaSnapshot actual, _SchemaSnapshot expected,
+    {String? reason}) {
+  final suffix = reason == null ? '' : ' — $reason';
+  expect(
+    actual.tables.keys,
+    unorderedEquals(expected.tables.keys),
+    reason: 'table list$suffix',
+  );
+  for (final table in actual.tables.keys) {
+    expect(
+      actual.tables[table],
+      expected.tables[table],
+      reason: 'columns of $table$suffix',
+    );
+    expect(
+      actual.explicitIndexes[table] ?? const <String, _ExplicitIndex>{},
+      expected.explicitIndexes[table] ?? const <String, _ExplicitIndex>{},
+      reason: 'explicit indexes of $table$suffix',
+    );
+    expect(
+      actual.autoIndexes[table] ?? const <_AutoIndex>[],
+      unorderedEquals(expected.autoIndexes[table] ?? const <_AutoIndex>[]),
+      reason: 'autoindexes of $table$suffix',
+    );
+  }
+  expect(actual.triggers, expected.triggers, reason: 'triggers$suffix');
 }
 
 void main() {
@@ -464,97 +578,34 @@ void main() {
     await tmp.delete(recursive: true);
   });
 
-  test('fresh v1 schema matches the reference v10 schema structurally', () async {
+  test('frozen v1 schema matches the reference snapshot', () async {
     final db = await AppDb.open(
       userId: 'u',
       secrets: MemoryStore(),
       opener: ffiOpener,
       directory: tmp.path,
+      schemaVersion: 1,
+      migrationSteps: const [],
     );
     addTearDown(db.close);
     final d = db.db;
 
-    expect(AppDb.version, 1);
     expect(await d.getVersion(), 1);
-
-    final master = await d.rawQuery(
-      "SELECT type, name, tbl_name, sql FROM sqlite_master "
-      "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    final actual = await _readSchema(d);
+    const expected = (
+      tables: _v1Tables,
+      explicitIndexes: _v1ExplicitIndexes,
+      autoIndexes: _v1AutoIndexes,
+      triggers: _v1Triggers,
     );
+    _expectSchemasEqual(actual, expected, reason: _frozenV1Reason);
+  });
 
-    // Tables.
-    final actualTableNames = [
-      for (final r in master)
-        if (r['type'] == 'table') r['name'] as String,
-    ];
-    expect(actualTableNames, unorderedEquals(_v10Tables.keys));
-
-    // Index SQL map for partial-index WHERE verification.
-    final indexSqlByName = {
-      for (final r in master)
-        if (r['type'] == 'index') r['name'] as String: r['sql'] as String?,
-    };
-
-    for (final table in actualTableNames) {
-      // Columns (order-independent).
-      final colRows = await d.rawQuery('PRAGMA table_info($table)');
-      final actualCols = <String, _Col>{
-        for (final c in colRows)
-          c['name'] as String: (
-            type: c['type'] as String,
-            notnull: c['notnull'] as int,
-            dfltValue: c['dflt_value'] as String?,
-            pk: c['pk'] as int,
-          ),
-      };
-      expect(actualCols, _v10Tables[table], reason: 'columns of $table');
-
-      // Indexes (explicit by name + autoindexes by origin/unique/columns).
-      final idxList = await d.rawQuery('PRAGMA index_list($table)');
-      final actualExplicit = <String, _ExplicitIndex>{};
-      final actualAuto = <_AutoIndex>[];
-      for (final idx in idxList) {
-        final name = idx['name'] as String;
-        final origin = idx['origin'] as String;
-        final info = await d.rawQuery('PRAGMA index_info($name)');
-        final cols = [for (final c in info) c['name'] as String].join(',');
-        if (origin == 'c') {
-          actualExplicit[name] = (
-            unique: idx['unique'] as int,
-            partial: idx['partial'] as int,
-            columns: cols,
-            where: _extractWhere(indexSqlByName[name]),
-          );
-        } else {
-          actualAuto.add((
-            unique: idx['unique'] as int,
-            origin: origin,
-            columns: cols,
-          ));
-        }
-      }
-      expect(
-        actualExplicit,
-        _v10ExplicitIndexes[table] ?? const <String, _ExplicitIndex>{},
-        reason: 'explicit indexes of $table',
-      );
-      expect(
-        actualAuto,
-        unorderedEquals(_v10AutoIndexes[table] ?? const <_AutoIndex>[]),
-        reason: 'autoindexes of $table',
-      );
-    }
-
-    // Triggers.
-    final actualTriggers = <String, _Trigger>{
-      for (final r in master)
-        if (r['type'] == 'trigger')
-          r['name'] as String: (
-            table: r['tbl_name'] as String,
-            sql: _normSql(r['sql'] as String),
-          ),
-    };
-    expect(actualTriggers, _v10Triggers);
+  test('production AppDb.version and AppDb.migrations are valid', () {
+    expect(
+      () => AppDb.validateMigrations(AppDb.version, AppDb.migrations),
+      returnsNormally,
+    );
   });
 
   test('contacts_verified_key_changed trigger clears verified_at only when verified_key changes',
@@ -704,9 +755,13 @@ void main() {
                 .having((e) => e.found, 'found', oldVersion)
                 .having((e) => e.expected, 'expected', AppDb.version)
                 .having(
-                  (e) => e.toString(),
+                  (e) => e.toString().toLowerCase(),
                   'toString',
-                  contains('delete the database or reinstall the app'),
+                  allOf(
+                    contains('update the app'),
+                    isNot(contains('delete the database')),
+                    isNot(contains('reinstall')),
+                  ),
                 ),
           ),
         );
@@ -716,7 +771,8 @@ void main() {
       });
     }
 
-    test('rejects onUpgrade path too without modifying the file', () async {
+    test('rejects invalid negative user_version without modifying the file',
+        () async {
       final kv = MemoryStore();
       final dbPath = '${tmp.path}/messenger_u.db';
 
@@ -744,14 +800,412 @@ void main() {
           directory: tmp.path,
         ),
         throwsA(
-          isA<UnsupportedDbVersion>()
-              .having((e) => e.found, 'found', -1)
-              .having((e) => e.expected, 'expected', AppDb.version),
+          isA<DbMigrationFailed>()
+              .having((e) => e.fromVersion, 'fromVersion', -1)
+              .having((e) => e.toVersion, 'toVersion', AppDb.version),
         ),
       );
 
       expect(await file.exists(), isTrue);
       expect(await file.readAsBytes(), beforeBytes);
+    });
+  });
+
+  group('migrations', () {
+    List<DbMigrationStep> sampleSteps(List<int> ran) => [
+          DbMigrationStep(2, (db) async {
+            ran.add(2);
+            await db.execute(
+                'ALTER TABLE contacts ADD COLUMN nickname TEXT');
+            await db.execute(
+                'CREATE INDEX contacts_nickname ON contacts (nickname)');
+          }),
+          DbMigrationStep(3, (db) async {
+            ran.add(3);
+            await db.execute('''CREATE TABLE message_reactions (
+              message_id TEXT NOT NULL,
+              sender_user_id TEXT NOT NULL,
+              emoji TEXT NOT NULL,
+              PRIMARY KEY (message_id, sender_user_id)
+            )''');
+          }),
+        ];
+
+    Future<void> seedAllMainTables(Database d) async {
+      final key = Uint8List.fromList(List.generate(33, (i) => i + 1));
+      final blob = Uint8List.fromList([1, 2, 3, 4]);
+
+      await d.insert('contacts', {
+        'user_id': 'bob',
+        'display_name': 'Bob',
+        'device_id': 'dev-bob',
+        'identity_key': key,
+        'verified_key': key,
+        'since': '2026-12-01T00:00:00Z',
+      });
+      await d.insert('conversations', {
+        'id': 'direct:bob',
+        'kind': 'direct',
+        'peer_user_id': 'bob',
+        'last_message_id': 'm-1',
+        'last_activity': 1000,
+        'unread_count': 1,
+        'created_at': 1000,
+      });
+      await d.insert('messages', {
+        'id': 'm-1',
+        'conversation_id': 'direct:bob',
+        'sender_user_id': 'bob',
+        'outgoing': 0,
+        'body': 'hello v1',
+        'sent_at': 1000,
+        'status': 'received',
+      });
+      await d.insert('groups', {
+        'group_id': 'g-1',
+        'name': 'Team',
+        'owner_id': 'bob',
+      });
+      await d.insert('group_members', {
+        'group_id': 'g-1',
+        'user_id': 'bob',
+        'display_name': 'Bob',
+        'role': 'owner',
+      });
+      await d.insert('attachments', {
+        'message_id': 'm-1',
+        'conversation_id': 'direct:bob',
+        'outgoing': 0,
+        'key': Uint8List.fromList(List.filled(32, 7)),
+        'digest': Uint8List.fromList(List.filled(32, 8)),
+        'size': 128,
+        'padded_size': 256,
+        'ciphertext_size': 284,
+        'name': 'photo.jpg',
+        'mime': 'image/jpeg',
+        'kind': 'image',
+        'transfer_state': 'ready',
+        'created_at': 1000,
+      });
+      await d.insert('kv', {
+        'key': 'device_id',
+        'value': Uint8List.fromList('dev-self'.codeUnits),
+      });
+      await d.insert('sessions', {
+        'address': 'dev-bob.1',
+        'record': blob,
+      });
+      await d.insert('identities', {
+        'address': 'dev-bob.1',
+        'key': key,
+      });
+      await d.insert('outbox', {
+        'client_message_id': 'cm-1',
+        'message_id': 'm-2',
+        'peer': 'bob',
+        'device_id': 'dev-bob',
+        'ciphertext': blob,
+        'created_at': 1001,
+      });
+    }
+
+    Future<void> expectAllMainTablesIntact(Database d) async {
+      expect((await d.query('contacts')).single['display_name'], 'Bob');
+      expect((await d.query('conversations')).single['id'], 'direct:bob');
+      expect((await d.query('messages')).single['body'], 'hello v1');
+      expect((await d.query('groups')).single['name'], 'Team');
+      expect((await d.query('group_members')).single['user_id'], 'bob');
+      expect((await d.query('attachments')).single['name'], 'photo.jpg');
+      expect(
+        String.fromCharCodes(
+            (await d.query('kv', where: "key = 'device_id'")).single['value']
+                as Uint8List),
+        'dev-self',
+      );
+      expect((await d.query('sessions')).single['address'], 'dev-bob.1');
+      expect((await d.query('identities')).single['address'], 'dev-bob.1');
+      expect((await d.query('outbox')).single['client_message_id'], 'cm-1');
+    }
+
+    test(
+        'migrates populated v1 database through steps 2..3 in order once, '
+        'preserving all data, and reopening runs nothing', () async {
+      final kv = MemoryStore();
+
+      final v1 = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 1,
+        migrationSteps: const [],
+      );
+      await seedAllMainTables(v1.db);
+      await v1.close();
+
+      final ran = <int>[];
+      final v3 = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 3,
+        migrationSteps: sampleSteps(ran),
+      );
+      expect(ran, [2, 3]);
+      expect(await v3.db.getVersion(), 3);
+      await expectAllMainTablesIntact(v3.db);
+      await v3.close();
+
+      // Reopening at v3 must not run any migration step again.
+      final ranAgain = <int>[];
+      final reopened = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 3,
+        migrationSteps: sampleSteps(ranAgain),
+      );
+      addTearDown(reopened.close);
+      expect(ranAgain, isEmpty);
+      expect(await reopened.db.getVersion(), 3);
+      await expectAllMainTablesIntact(reopened.db);
+    });
+
+    test('incremental v1 -> v2 -> v3 upgrade skips already-applied steps',
+        () async {
+      final kv = MemoryStore();
+
+      final v1 = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 1,
+        migrationSteps: const [],
+      );
+      await seedAllMainTables(v1.db);
+      await v1.close();
+
+      final ranTo2 = <int>[];
+      final v2 = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 2,
+        migrationSteps: [sampleSteps(ranTo2).first],
+      );
+      expect(ranTo2, [2]);
+      expect(await v2.db.getVersion(), 2);
+      await v2.close();
+
+      final ranTo3 = <int>[];
+      final v3 = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 3,
+        migrationSteps: sampleSteps(ranTo3),
+      );
+      addTearDown(v3.close);
+      expect(ranTo3, [3]);
+      expect(await v3.db.getVersion(), 3);
+      await expectAllMainTablesIntact(v3.db);
+    });
+
+    test('fresh v3 database and v1->v3 upgraded database have identical schema',
+        () async {
+      final freshDir = await tmp.createTemp('fresh_');
+      final upgradedDir = await tmp.createTemp('upgraded_');
+
+      final freshRan = <int>[];
+      final fresh = await AppDb.open(
+        userId: 'u',
+        secrets: MemoryStore(),
+        opener: ffiOpener,
+        directory: freshDir.path,
+        schemaVersion: 3,
+        migrationSteps: sampleSteps(freshRan),
+      );
+      addTearDown(fresh.close);
+      expect(freshRan, [2, 3]);
+
+      final upgradedKv = MemoryStore();
+      final v1 = await AppDb.open(
+        userId: 'u',
+        secrets: upgradedKv,
+        opener: ffiOpener,
+        directory: upgradedDir.path,
+        schemaVersion: 1,
+        migrationSteps: const [],
+      );
+      await v1.close();
+
+      final upgradedRan = <int>[];
+      final upgraded = await AppDb.open(
+        userId: 'u',
+        secrets: upgradedKv,
+        opener: ffiOpener,
+        directory: upgradedDir.path,
+        schemaVersion: 3,
+        migrationSteps: sampleSteps(upgradedRan),
+      );
+      addTearDown(upgraded.close);
+      expect(upgradedRan, [2, 3]);
+
+      final freshSchema = await _readSchema(fresh.db);
+      final upgradedSchema = await _readSchema(upgraded.db);
+      _expectSchemasEqual(
+        freshSchema,
+        upgradedSchema,
+        reason: 'fresh v3 vs upgraded v1->v3',
+      );
+    });
+
+    test(
+        'failed step rolls back earlier steps and version, preserves data and '
+        'key, and a retry with fixed step succeeds', () async {
+      final kv = MemoryStore();
+
+      final v1 = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 1,
+        migrationSteps: const [],
+      );
+      await seedAllMainTables(v1.db);
+      await v1.close();
+
+      final savedKey = await kv.read('db.key.u');
+      expect(savedKey, isNotNull);
+
+      final failingSteps = [
+        DbMigrationStep(2, (db) async {
+          await db.execute('ALTER TABLE contacts ADD COLUMN nickname TEXT');
+          await db.update('contacts', {'nickname': 'Bobby'},
+              where: 'user_id = ?', whereArgs: ['bob']);
+        }),
+        DbMigrationStep(3, (db) async {
+          throw StateError('simulated migration failure at step 3');
+        }),
+      ];
+
+      await expectLater(
+        () => AppDb.open(
+          userId: 'u',
+          secrets: kv,
+          opener: ffiOpener,
+          directory: tmp.path,
+          schemaVersion: 3,
+          migrationSteps: failingSteps,
+        ),
+        throwsA(
+          isA<DbMigrationFailed>()
+              .having((e) => e.fromVersion, 'fromVersion', 1)
+              .having((e) => e.toVersion, 'toVersion', 3)
+              .having((e) => e.failedVersion, 'failedVersion', 3),
+        ),
+      );
+
+      // File and key must not be deleted.
+      expect(await File('${tmp.path}/messenger_u.db').exists(), isTrue);
+      expect(await kv.read('db.key.u'), savedKey);
+
+      // Reopen at v1: version is still 1, data intact, step 2 was rolled back.
+      final afterFail = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 1,
+        migrationSteps: const [],
+      );
+      expect(await afterFail.db.getVersion(), 1);
+      await expectAllMainTablesIntact(afterFail.db);
+      final contactCols =
+          await afterFail.db.rawQuery('PRAGMA table_info(contacts)');
+      expect(
+        contactCols.map((c) => c['name']),
+        isNot(contains('nickname')),
+      );
+      await afterFail.close();
+
+      // Next launch with fixed steps succeeds.
+      final ran = <int>[];
+      final fixed = await AppDb.open(
+        userId: 'u',
+        secrets: kv,
+        opener: ffiOpener,
+        directory: tmp.path,
+        schemaVersion: 3,
+        migrationSteps: sampleSteps(ran),
+      );
+      addTearDown(fixed.close);
+      expect(ran, [2, 3]);
+      expect(await fixed.db.getVersion(), 3);
+      await expectAllMainTablesIntact(fixed.db);
+      final fixedCols = await fixed.db.rawQuery('PRAGMA table_info(contacts)');
+      expect(fixedCols.map((c) => c['name']), contains('nickname'));
+    });
+
+    test('validation catches gaps, duplicates, out-of-order, and bad versions',
+        () {
+      Future<void> noop(Database db) async {}
+
+      // Gap: missing step 2.
+      expect(
+        () => AppDb.validateMigrations(3, [DbMigrationStep(3, noop)]),
+        throwsA(isA<ArgumentError>()
+            .having((e) => e.toString(), 'msg', contains('Missing'))),
+      );
+
+      // Gap: missing step 3.
+      expect(
+        () => AppDb.validateMigrations(
+            4, [DbMigrationStep(2, noop), DbMigrationStep(4, noop)]),
+        throwsA(isA<ArgumentError>()
+            .having((e) => e.toString(), 'msg', contains('Missing'))),
+      );
+
+      // Duplicate version.
+      expect(
+        () => AppDb.validateMigrations(
+            2, [DbMigrationStep(2, noop), DbMigrationStep(2, noop)]),
+        throwsA(isA<ArgumentError>()
+            .having((e) => e.toString(), 'msg', contains('Duplicate'))),
+      );
+
+      // Out-of-order steps.
+      expect(
+        () => AppDb.validateMigrations(
+            3, [DbMigrationStep(3, noop), DbMigrationStep(2, noop)]),
+        throwsA(isA<ArgumentError>()
+            .having((e) => e.toString(), 'msg', contains('ascending'))),
+      );
+
+      // Step version <= 1.
+      expect(
+        () => AppDb.validateMigrations(2, [DbMigrationStep(1, noop)]),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      // Step version > targetVersion.
+      expect(
+        () => AppDb.validateMigrations(
+            2, [DbMigrationStep(2, noop), DbMigrationStep(3, noop)]),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      // targetVersion < 1.
+      expect(
+        () => AppDb.validateMigrations(0, const []),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 }

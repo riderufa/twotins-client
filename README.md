@@ -224,11 +224,14 @@ storage    ChatRepository (+ ChatWriter for writes inside a unit), AppDb
   again from scratch; changes are not buffered while nothing is loaded (`watchChanges`). `conversationProvider` and `messagesProvider`
   are `autoDispose`: a closed chat drops its pages and listener. The chat list is one query (conversations ⨝
   contacts ⨝ latest message), no per-chat lookups.
-- **Local schema:** before the first release, the SQLCipher schema in `storage/app_db.dart` is edited in place at
-  version 1 with no migrations; once the first release ships, every schema change will again go through a migration
-  with a test. Opening an existing database whose `user_version` is not 1 throws `UnsupportedDbVersion` without
-  modifying or deleting the file and shows an error asking the user to delete the database or reinstall the app
-  (`test/app_db_schema_test.dart`).
+- **Local schema:** version 1 of the SQLCipher schema in `storage/app_db.dart` is frozen (guarded by a reference
+  snapshot in `test/app_db_schema_test.dart`). Every schema change must bump `AppDb.version`, add a migration step in
+  `AppDb.migrations` (fresh databases also start from v1 and run all steps so fresh and upgraded schemas match), and
+  add a test migrating a populated database from the previous version. Migrations run inside sqflite's open
+  transaction together with `PRAGMA user_version`: a failed step rolls back and throws `DbMigrationFailed`, while a
+  database newer than the app throws `UnsupportedDbVersion`; neither modifies or deletes the database file or key.
+  The secure-storage format (`storage/secure_store.dart`) is subject to the same rule: do not change existing keys or
+  value formats without keeping support for reading the previous format.
 
 ## Chat
 - **Contacts:** one shows an invite (`msgr:<token>`, QR or share), the other scans or pastes it.
