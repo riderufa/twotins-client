@@ -120,7 +120,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             TextButton(
               style: TextButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                visualDensity: VisualDensity.compact,
               ),
               onPressed: () =>
                   openExternalUrl(context, ref, privacyPolicyUri(s)),
@@ -129,7 +128,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             TextButton(
               style: TextButton.styleFrom(
                 foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                visualDensity: VisualDensity.compact,
               ),
               onPressed: () => openExternalUrl(context, ref, supportUri(s)),
               child: Text(s.support, textAlign: TextAlign.center),

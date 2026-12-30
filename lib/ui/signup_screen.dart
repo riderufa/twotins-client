@@ -223,7 +223,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           child: TextButton(
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-              visualDensity: VisualDensity.compact,
             ),
             onPressed: () => openExternalUrl(context, ref, privacyPolicyUri(s)),
             child: Text(s.privacyPolicy, textAlign: TextAlign.center),
