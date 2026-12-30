@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../l10n/strings.dart';
+import 'external_links.dart';
 
 /// Repository with the source code of every published build.
 const sourceRepository = 'https://github.com/riderufa/twotins-client';
@@ -36,6 +37,8 @@ class AboutScreen extends ConsumerWidget {
     final version =
         info == null ? null : '${info.version} (${info.buildNumber})';
     final source = info == null ? sourceRepository : sourceUrl(info);
+    final privacyUrl = privacyPolicyUri(s);
+    final supportUrl = supportUri(s);
     return Scaffold(
       appBar: AppBar(title: Text(s.aboutTitle)),
       body: ListView(
@@ -82,6 +85,20 @@ class AboutScreen extends ConsumerWidget {
               applicationName: s.appName,
               applicationVersion: version,
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: Text(s.privacyPolicy),
+            subtitle: Text(privacyUrl.toString()),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => openExternalUrl(context, ref, privacyUrl),
+          ),
+          ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: Text(s.support),
+            subtitle: Text(supportUrl.toString()),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => openExternalUrl(context, ref, supportUrl),
           ),
         ],
       ),

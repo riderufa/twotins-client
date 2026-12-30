@@ -327,6 +327,12 @@ class StringsEn extends S {
   String get aboutThirdParty =>
       'Third-party licenses';
   @override
+  String get privacyPolicy => 'Privacy policy';
+  @override
+  String get support => 'Support';
+  @override
+  String get webLocalePrefix => '';
+  @override
   String get settingsTitle => 'Settings';
   @override
   String get readReceiptsTitle => 'Read receipts';

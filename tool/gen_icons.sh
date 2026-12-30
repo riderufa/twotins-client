@@ -7,6 +7,8 @@
 # Writes:
 #   - ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png: every file listed in
 #     Contents.json, opaque RGB (no alpha channel, no rounded corners: iOS masks it)
+#   - ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage*.png: 1x/2x/3x
+#     launch icon (120 pt, rounded square with transparent corners)
 #   - android/app/src/main/res/mipmap-*dpi/ic_launcher.png: legacy icon for
 #     launchers without adaptive icons (rounded square, transparent corners)
 # The adaptive Android icon (mipmap-anydpi-v26/ic_launcher.xml) uses vector
@@ -21,6 +23,7 @@ apk add --no-cache rsvg-convert imagemagick >/dev/null
 
 SRC=assets/icon
 IOS=ios/Runner/Assets.xcassets/AppIcon.appiconset
+IOS_LAUNCH=ios/Runner/Assets.xcassets/LaunchImage.imageset
 RES=android/app/src/main/res
 CREAM='#EFE8D8'
 # The container runs as root; give written files the owner of the sources.
@@ -45,6 +48,16 @@ grep -o '"Icon-App-[^"]*\.png"' "$IOS/Contents.json" | tr -d '"' | sort -u | whi
     awk '{ printf "%d", $1 * $2 + 0.5 }')
   rsvg-convert -w "$px" -h "$px" "$SRC/app_icon.svg" -o "$TMP/ios.png"
   png_rgb "$TMP/ios.png" "$IOS/$name"
+  echo "ios  $name ${px}px"
+done
+
+# iOS launch screen: 120 pt icon with rounded corners (rx 22 of 100) and transparent outside.
+sed 's|<rect width="100" height="100" fill|<rect width="100" height="100" rx="22" fill|' \
+  "$SRC/app_icon.svg" > "$TMP/launch.svg"
+for pair in LaunchImage.png:120 LaunchImage@2x.png:240 LaunchImage@3x.png:360; do
+  name=${pair%%:*}; px=${pair#*:}
+  rsvg-convert -w "$px" -h "$px" "$TMP/launch.svg" -o "$TMP/launch.png"
+  png_rgba "$TMP/launch.png" "$IOS_LAUNCH/$name"
   echo "ios  $name ${px}px"
 done
 

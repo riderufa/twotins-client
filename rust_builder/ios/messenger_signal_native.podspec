@@ -12,6 +12,7 @@ Pod::Spec.new do |s|
   s.author           = { 'Messenger' => 'dev@localhost' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
+  s.resources        = ['PrivacyInfo.xcprivacy']
   s.dependency 'Flutter'
   s.platform = :ios, '16.0'
   s.swift_version = '5.0'
