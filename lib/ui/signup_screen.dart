@@ -9,6 +9,7 @@ import '../auth/auth_controller.dart';
 import '../auth/passkeys.dart';
 import '../l10n/strings.dart';
 import 'error_text.dart';
+import 'external_links.dart';
 import 'widgets.dart';
 
 enum _Step { email, code, emailInUse, name }
@@ -217,6 +218,17 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         ),
         const SizedBox(height: 24),
         BusyButton(label: s.getCode, busy: _busy, onPressed: _sendCode),
+        const SizedBox(height: 12),
+        Center(
+          child: TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              visualDensity: VisualDensity.compact,
+            ),
+            onPressed: () => openExternalUrl(context, ref, privacyPolicyUri(s)),
+            child: Text(s.privacyPolicy, textAlign: TextAlign.center),
+          ),
+        ),
       ];
 
   List<Widget> _codeStep(S s, TextTheme text) => [

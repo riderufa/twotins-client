@@ -335,6 +335,12 @@ class StringsRu extends S {
   String get aboutThirdParty =>
       'Лицензии сторонних компонентов';
   @override
+  String get privacyPolicy => 'Политика конфиденциальности';
+  @override
+  String get support => 'Поддержка';
+  @override
+  String get webLocalePrefix => '/ru';
+  @override
   String get settingsTitle => 'Настройки';
   @override
   String get readReceiptsTitle => 'Отметки о прочтении';

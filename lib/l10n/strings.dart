@@ -158,6 +158,9 @@ abstract class S {
   String get aboutLinkCopied;
   String get aboutLicense;
   String get aboutThirdParty;
+  String get privacyPolicy;
+  String get support;
+  String get webLocalePrefix;
 
   // ---- settings
   String get settingsTitle;

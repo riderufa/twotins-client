@@ -7,6 +7,7 @@ import '../auth/passkeys.dart';
 import '../config.dart';
 import '../l10n/strings.dart';
 import 'error_text.dart';
+import 'external_links.dart';
 import 'signup_screen.dart';
 import 'widgets.dart';
 
@@ -110,6 +111,31 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
           child: Text(s.createAccount),
         ),
         if (_error != null) ErrorBanner(_error!),
+        const SizedBox(height: 24),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () =>
+                  openExternalUrl(context, ref, privacyPolicyUri(s)),
+              child: Text(s.privacyPolicy, textAlign: TextAlign.center),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => openExternalUrl(context, ref, supportUri(s)),
+              child: Text(s.support, textAlign: TextAlign.center),
+            ),
+          ],
+        ),
       ],
     );
   }
